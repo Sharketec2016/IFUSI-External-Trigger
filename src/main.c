@@ -35,30 +35,6 @@ static const uint16_t LED_INTERVALS[] = {
 #define NUM_INTERVALS (sizeof(LED_INTERVALS) / sizeof(LED_INTERVALS[0]))
 static uint8_t current_interval_idx = 0;
 
-// GPIO configurations
-gpio_config_t debug_led_config = {
-    .pin_bit_mask = (1ULL << DEBUG_LED_PIN),
-    .mode = GPIO_MODE_OUTPUT,
-    .pull_up_en = GPIO_PULLUP_DISABLE,
-    .pull_down_en = GPIO_PULLDOWN_DISABLE,
-    .intr_type = GPIO_INTR_DISABLE
-};
-
-gpio_config_t camera_led_config = {
-    .pin_bit_mask = (1ULL << CAMERA_LED_PIN),
-    .mode = GPIO_MODE_OUTPUT,
-    .pull_up_en = GPIO_PULLUP_DISABLE,
-    .pull_down_en = GPIO_PULLDOWN_DISABLE,
-    .intr_type = GPIO_INTR_DISABLE
-};
-
-gpio_config_t button_input_config = {
-    .pin_bit_mask = (1ULL << BUTTON_INPUT_PIN),
-    .mode = GPIO_MODE_INPUT,
-    .pull_up_en = GPIO_PULLUP_ENABLE,
-    .pull_down_en = GPIO_PULLDOWN_DISABLE,
-    .intr_type = GPIO_INTR_NEGEDGE
-};
 
 
 
@@ -120,10 +96,7 @@ void setup()
         ESP_LOGE(TAG, "Failed to create message queue");
     }
 
-    // Configure LEDs
-    ESP_ERROR_CHECK(gpio_config(&debug_led_config));
-    ESP_ERROR_CHECK(gpio_config(&camera_led_config));
-    ESP_ERROR_CHECK(gpio_config(&button_input_config));
+    configure_gpio_pins();
   
     ESP_ERROR_CHECK(esp_timer_create(&timer_config, &timer_handle));
     esp_timer_start_periodic(timer_handle, HZ_TO_US(TIMER_FREQ));
