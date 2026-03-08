@@ -16,12 +16,10 @@ uint64_t Count = 0x00;
 
 timer_modulus_t modulus = ONE_HZ;
 
-
-
-
 QueueHandle_t message_queue;
+esp_timer_handle_t timer_handle = NULL;
 
-
+volatile uint64_t lastIsrTime = 0x00; 
 
 
 // GPIO configurations
@@ -51,6 +49,14 @@ gpio_config_t button_input_config = {
 
 
 
+esp_timer_create_args_t timer_config = {
+    .arg = NULL,
+    .callback = timerCallback,
+    .name = "LED TIMER",
+    .skip_unhandled_events = true
+};
+
+
 void IRAM_ATTR timerCallback(void* arg)
 {
     Count++;
@@ -64,34 +70,49 @@ void IRAM_ATTR timerCallback(void* arg)
 static void IRAM_ATTR button_isr_handler(void *arg)
 {
     //Cyclic nature of the push button. We cycle between the desired frequencies. 
-    switch(modulus)
+    uint64_t curr_time = Count;
+
+    if((curr_time - lastIsrTime) > 200)
     {
-        case ONE_HZ:
-            modulus = TWO_HZ;
-        break;
+        lastIsrTime = curr_time;
+        BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+        uint8_t val = 0x00;
+        
+        switch(modulus)
+        {
+            case ONE_HZ:
+                modulus = TWO_HZ;
+                val = 0x02;
+            break;
 
-        case TWO_HZ:
-            modulus = FOUR_HZ;
-        break;
+            case TWO_HZ:
+                modulus = FOUR_HZ;
+                val = 0x04;
+            break;
 
-        case FOUR_HZ:
-            modulus = ONE_HZ;
-        break;
+            case FOUR_HZ:
+                modulus = ONE_HZ;
+                val = 0x01;
+            break;
+        }
+
+        xQueueSendFromISR(message_queue, &val, &xHigherPriorityTaskWoken);
+
+        if(xHigherPriorityTaskWoken)
+        {
+            portYIELD_FROM_ISR();
+        }
     }
+
+
+    
 }
 
 
 void setup()
 {
 
-    esp_timer_create_args_t timer_config = {
-        .arg = NULL,
-        .callback = timerCallback,
-        .name = "LED TIMER",
-        .skip_unhandled_events = true
-    };
 
-    esp_timer_handle_t timer_handle = NULL;
 
     message_queue = xQueueCreate(MESSAGE_QUEUE_SIZE, sizeof(uint8_t));
 
@@ -134,6 +155,7 @@ void app_main()
         {
             ESP_LOGI(TAG, "LED Frequency changed to : %d", msg);
         }      
+        vTaskDelay(pdMS_TO_TICKS(10));
     }
     
 }
