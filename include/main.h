@@ -23,10 +23,16 @@
 
 typedef enum
 {
-    ONE_HZ = HZ_TO_US(TIMER_FREQ * 1),
-    TWO_HZ = HZ_TO_US(TIMER_FREQ * 2),
-    FOUR_HZ = HZ_TO_US(TIMER_FREQ * 4),
-} timer_modulus_t;
+    INTERVAL_500MS  = 500,  // 1 Hz (500ms on, 500ms off)
+    INTERVAL_250MS  = 250,  // 2 Hz (250ms on, 250ms off)
+    INTERVAL_125MS  = 125,  // 4 Hz (125ms on, 125ms off)
+    INTERVAL_50MS   = 50,   // 20 Hz
+    INTERVAL_45MS   = 45,   // 22.2 Hz
+    INTERVAL_40MS   = 40,   // 25 Hz
+    INTERVAL_35MS   = 35,   // 28.57 Hz
+    INTERVAL_20MS  = 20     // 25 Hz (20ms on, 20ms off)
+
+} timer_interval_t;
 
 
 
