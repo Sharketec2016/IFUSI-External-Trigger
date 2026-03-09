@@ -2,7 +2,6 @@
 
 static const char* TAG = "IFUSI Project";
 
-void debugLedTask(void* pvParameter);
 
 void setup()
 {
@@ -20,6 +19,10 @@ void setup()
 
     gpio_install_isr_service(0);
     gpio_isr_handler_add(BUTTON_INPUT_PIN, button_isr_handler, NULL);
+
+    nvs_init();
+    wifi_init();
+    init_esp_now();
 }
 
 void debugLedTask(void* pvParameter)
