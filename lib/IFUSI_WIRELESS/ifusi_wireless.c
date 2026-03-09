@@ -3,12 +3,12 @@
 static const char* tag = "ESP_NOW_P2P";
 
 
-// Replace with the MAC Address of the OTHER ESP32
-uint8_t PEER_MAC[] = {0x24, 0x6F, 0x28, 0xAE, 0xD5, 0x10};
+uint8_t CAMERA_LED_BLINK_ESP32[] = {0xE4, 0x65, 0xB8, 0x82, 0x57, 0x9C};
+uint8_t COMPUTER_ESP32[] = {0xE4, 0x65, 0xB8, 0x83, 0xC8, 0x44};
 
-data_packet_t received_data;
-data_packet_t transmit_data;
 
+
+uint8_t PEER_MAC_ADDRESS[6] = {0};
 
 void nvs_init(void)
 {
@@ -32,8 +32,6 @@ void wifi_init(void)
     ESP_ERROR_CHECK(esp_wifi_start());
 }
 
-
-
 // Callback when data is SENT
 static void on_data_sent(const esp_now_send_info_t *mac_addr, esp_now_send_status_t status) {
     ESP_LOGI(tag, "Send Status: %s", status == ESP_NOW_SEND_SUCCESS ? "Success" : "Fail");
@@ -43,11 +41,15 @@ static void on_data_sent(const esp_now_send_info_t *mac_addr, esp_now_send_statu
 static void on_data_recv(const esp_now_recv_info_t *recv_info, const uint8_t *data, int len) {
     data_packet_t received_data;
     if (len == sizeof(data_packet_t)) {
-        memcpy(&received_data, data, sizeof(received_data));
-        ESP_LOGI(tag, "Received from " MACSTR ": %s (Val: %ld)", MAC2STR(recv_info->src_addr), received_data.payload, received_data.count);
-    }
+        memcpy(&received_data, data, sizeof(data_packet_t));
 
-    //TODO add this received data packet to a queue and notify another task that we have received data. 
+        ESP_LOGI(tag, "Packet Received. Value received: %d", received_data.period);
+        blink_modulus = received_data.period;
+    }
+    else
+    {
+        ESP_LOGW(tag, "WARNING: Received a packet whose length differed from expectation. Expected: %d, Received: %d", (int)sizeof(data_packet_t), len);
+    }
 }
 
 
@@ -61,26 +63,58 @@ void init_esp_now(void)
 
 void add_esp_now_peer(uint8_t* PEER_MAC, uint8_t channel, bool encryption)
 {
+    if (esp_now_is_peer_exist(PEER_MAC)) {
+        ESP_LOGI(tag, "Peer already exists, skipping add.");
+        return;
+    }
+
     esp_now_peer_info_t peer_info = {};
-    memcpy(&peer_info, PEER_MAC, sizeof(esp_now_peer_info_t));
+    memcpy(peer_info.peer_addr, PEER_MAC, 6);
     peer_info.channel = channel;
     peer_info.encrypt = encryption;
     ESP_ERROR_CHECK(esp_now_add_peer(&peer_info));
+    ESP_LOGI(tag, "Successfully added peer: " MACSTR, MAC2STR(PEER_MAC));
 }
 
-void transmit_esp_now_data(uint8_t* PEER_MAC, char* msg, uint8_t msg_length, uint32_t count)
+void transmit_esp_now_data(uint16_t period)
 {
     data_packet_t tx_packet;
-    memcpy(tx_packet.payload, msg, msg_length);
-    tx_packet.count = count;
+    tx_packet.period = period;
 
-    esp_err_t err = esp_now_send(PEER_MAC, (uint8_t*)&tx_packet, sizeof(tx_packet));
+    esp_err_t err = esp_now_send(PEER_MAC_ADDRESS, (uint8_t*)&tx_packet, sizeof(tx_packet));
 
-    if(err == ESP_ERR_ESPNOW_CHAN)
+    if(err == ESP_ERR_ESPNOW_NOT_INIT)
     {
-        ESP_LOGE(tag, "ERROR: Passed peer mac address is not recognized. Please add peer before trying to communicate. Mac address: ", MACSTR, MAC2STR(PEER_MAC));
+        ESP_LOGE(tag, "ERROR: ESP-NOW not initialized.");
+    }
+    else if(err == ESP_ERR_ESPNOW_NOT_FOUND)
+    {
+        ESP_LOGE(tag, "ERROR: Peer mac address is not recognized. Mac address: " MACSTR, MAC2STR(PEER_MAC_ADDRESS));
     }
 }
 
+void register_proper_macaddress(void)
+{
+    uint8_t mac[6];
+    esp_read_mac(mac, ESP_MAC_WIFI_STA);
 
+    ESP_LOGI(tag, "Current MAC: " MACSTR, MAC2STR(mac));
 
+    // memcmp returns 0 if they are equal
+    if(memcmp(mac, COMPUTER_ESP32, 6) == 0)
+    {
+        ESP_LOGI(tag, "Board identified as: COMPUTER_ESP32. Adding CAMERA_LED_BLINK_ESP32 as peer.");
+        add_esp_now_peer(CAMERA_LED_BLINK_ESP32, 0, false);
+        memcpy(PEER_MAC_ADDRESS, CAMERA_LED_BLINK_ESP32, 6);
+    }
+    else if(memcmp(mac, CAMERA_LED_BLINK_ESP32, 6) == 0)
+    {
+        ESP_LOGI(tag, "Board identified as: CAMERA_LED_BLINK_ESP32. Adding COMPUTER_ESP32 as peer.");
+        add_esp_now_peer(COMPUTER_ESP32, 0, false);
+        memcpy(PEER_MAC_ADDRESS, COMPUTER_ESP32, 6);
+    }
+    else
+    {
+        ESP_LOGW(tag, "Board MAC does not match COMPUTER_ESP32 or CAMERA_LED_BLINK_ESP32.");
+    }
+}

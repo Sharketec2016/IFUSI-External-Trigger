@@ -3,6 +3,7 @@
 static const char* TAG = "IFUSI Project";
 
 
+
 void setup()
 {
     message_queue = xQueueCreate(MESSAGE_QUEUE_SIZE, sizeof(uint16_t));
@@ -23,6 +24,8 @@ void setup()
     nvs_init();
     wifi_init();
     init_esp_now();
+
+    register_proper_macaddress();
 }
 
 void debugLedTask(void* pvParameter)
@@ -36,18 +39,31 @@ void debugLedTask(void* pvParameter)
     }
 }    
 
-void app_main() 
+void sendButtonPress(void* pvParameter)
 {
-    setup();
-
-    // xTaskCreate(debugLedTask, "Debug LED", 1024, NULL, tskIDLE_PRIORITY+1, NULL);
     static uint16_t msg = 0x00;
     while(1)
     {
         if(message_queue != NULL && xQueueReceive(message_queue, &msg, 0) == pdTRUE)
         {
-            ESP_LOGI(TAG, "LED Toggle interval changed to: %d ms", msg);
+            ESP_LOGI(TAG, "Button Pressed: %d. Sending message", msg);
+
+            transmit_esp_now_data(msg);
         }      
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+}
+
+
+void app_main() 
+{
+    setup();
+
+    xTaskCreate(debugLedTask, "Debug LED", 1024, NULL, tskIDLE_PRIORITY+1, NULL);
+    xTaskCreate(sendButtonPress, "Send Button Press", 2048, NULL, tskIDLE_PRIORITY+1, NULL);
+    static uint16_t msg = 0x00;
+    while(1)
+    {
         vTaskDelay(pdMS_TO_TICKS(10));
     }
     

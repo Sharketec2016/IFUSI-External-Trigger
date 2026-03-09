@@ -51,8 +51,6 @@ void configure_gpio_pins(void)
     ESP_ERROR_CHECK(gpio_config(&debug_led_config));
     ESP_ERROR_CHECK(gpio_config(&camera_led_config));
     ESP_ERROR_CHECK(gpio_config(&button_input_config));
-
-    // configure_gpio_interrupts();
 }
 
 
