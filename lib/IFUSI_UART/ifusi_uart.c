@@ -4,7 +4,30 @@
 static const char* TAG = "IFUSI_UART";
 QueueHandle_t uart0_queue;
 
+void print_uart_help_menu(void) {
+    const char* help_msg = "\n--- IFUSI UART HELP MENU ---\n"
+                           "1. Enter a number (e.g., 50.5) to set the blink ON internal in ms (Upper limit is 1000 ms, lower limit is 1 ms).\n"
+                           "2. Type 'retry esp_now' to re-initialize peer discovery.\n"
+                           "3. Type 'curr_rate' to print the current blink rate\n"
+                           "4. Type 'help' to see this menu again.\n"
+                           "----------------------------\n\n";
+    uart_write_bytes(UART_NUM, help_msg, strlen(help_msg));
+}
 
+void print_current_blink_rate(void)
+{
+    char buf[128];
+    int len = snprintf(buf, sizeof(buf), 
+                        "\n\n--- IFUSI Settings ---\n"
+                        "Current Blink Rate: %u\n\n",
+                        blink_modulus);
+    if(len >= sizeof(buf))
+    {
+        len = sizeof(buf) - 1;
+    }
+    uart_write_bytes(UART_NUM, buf, len);
+
+}
 
 void init_uart(void) {
     uart_config_t uart_config = {

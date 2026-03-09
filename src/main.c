@@ -4,6 +4,8 @@ static const char* TAG = "IFUSI Project";
 
 
 
+
+
 void setup()
 {
     message_queue = xQueueCreate(MESSAGE_QUEUE_SIZE, sizeof(uint16_t));
@@ -28,6 +30,7 @@ void setup()
     register_proper_macaddress();
 
     init_uart();
+    print_uart_help_menu();
 }
 
 void debugLedTask(void* pvParameter)
@@ -77,7 +80,23 @@ static void uart_event_task(void *pvParameters) {
                         int read_len = uart_read_bytes(UART_NUM, dtmp, pos + 1, 100 / portTICK_PERIOD_MS);
                         dtmp[read_len] = '\0';
                         ESP_LOGI(TAG, "Whole message received: %s", (char*)dtmp);
+
+
                         
+                        // Check for specific command "retry esp_now"
+                        // Note: strstr is used to find the substring in case there are leading/trailing whitespaces or newlines
+                        if (strstr((char*)dtmp, "retry esp_now") != NULL) {
+                            ESP_LOGI(TAG, "Command 'retry esp_now' detected. Re-registering MAC address...");
+                            register_proper_macaddress();
+                        } 
+                        else if(strstr((char*)dtmp, "curr_rate") != NULL)
+                        {
+                            print_current_blink_rate();
+                        }
+                        else if (strstr((char*)dtmp, "help") != NULL) {
+                            print_uart_help_menu();
+                        }
+
                         // Extract float from message
                         char *endptr;
                         float val = strtof((char*)dtmp, &endptr);

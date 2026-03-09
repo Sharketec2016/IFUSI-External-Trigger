@@ -5,7 +5,7 @@
 #include "freertos/task.h"
 #include "driver/uart.h"
 #include "ifusi_error.h"
-
+#include "ifusi_timer.h"
 
 
 #define UART_NUM            UART_NUM_0
@@ -17,6 +17,8 @@
 extern QueueHandle_t uart0_queue;
 
 void init_uart(void);
+void print_uart_help_menu(void);
+void print_current_blink_rate(void);
 
 
 
