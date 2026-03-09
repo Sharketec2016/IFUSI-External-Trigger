@@ -26,6 +26,7 @@ void IRAM_ATTR timerCallback(void* arg)
 
 void configure_ifusi_timer(void)
 {
+    blink_modulus = INTERVAL_500MS;
     ESP_ERROR_CHECK(esp_timer_create(&timer_config, &timer_handle));
     esp_timer_start_periodic(timer_handle, HZ_TO_US(TIMER_FREQ));
 }
