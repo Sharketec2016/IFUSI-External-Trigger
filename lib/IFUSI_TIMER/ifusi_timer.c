@@ -1,0 +1,31 @@
+#include "ifusi_timer.h"
+
+
+volatile uint64_t TimerCounter = 0x00;
+volatile bool toggle_display = false;
+volatile uint16_t blink_modulus = INTERVAL_500MS;
+
+esp_timer_handle_t timer_handle = NULL;
+esp_timer_create_args_t timer_config = {
+    .arg = NULL,
+    .callback = timerCallback,
+    .name = "LED TIMER",
+    .skip_unhandled_events = true
+};
+
+
+void IRAM_ATTR timerCallback(void* arg)
+{
+    TimerCounter++;
+    if(blink_modulus > 0 && (TimerCounter % blink_modulus) == 0)
+    {
+        gpio_set_level(CAMERA_LED_PIN, toggle_display);
+        toggle_display = !toggle_display;
+    }    
+}
+
+void configure_ifusi_timer(void)
+{
+    ESP_ERROR_CHECK(esp_timer_create(&timer_config, &timer_handle));
+    esp_timer_start_periodic(timer_handle, HZ_TO_US(TIMER_FREQ));
+}

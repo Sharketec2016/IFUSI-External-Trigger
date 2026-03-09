@@ -3,21 +3,14 @@
 static const char* TAG = "IFUSI Project";
 
 void debugLedTask(void* pvParameter);
-void IRAM_ATTR timerCallback(void* arg);
 
 
-// Initial delay in milliseconds (half period)
-// 500ms delay = 1Hz frequency (1000ms total period)
-volatile uint32_t led_delay = 500; 
-volatile bool toggle_display = false;
 volatile bool button_pressed = false;
 
-uint64_t Count = 0x00;
 
-timer_interval_t interval_ms = INTERVAL_500MS;
+
 
 QueueHandle_t message_queue;
-esp_timer_handle_t timer_handle = NULL;
 
 volatile uint64_t lastIsrTime = 0x00; 
 static const uint16_t LED_INTERVALS[] = {
@@ -37,32 +30,10 @@ static uint8_t current_interval_idx = 0;
 
 
 
-
-esp_timer_create_args_t timer_config = {
-    .arg = NULL,
-    .callback = timerCallback,
-    .name = "LED TIMER",
-    .skip_unhandled_events = true
-};
-
-
-void IRAM_ATTR timerCallback(void* arg)
-{
-    Count++;
-    if((Count % interval_ms) == 0)
-    {
-        gpio_set_level(CAMERA_LED_PIN, toggle_display);
-        toggle_display = !toggle_display;
-    }    
-}
-
-
-
-
 static void IRAM_ATTR button_isr_handler(void *arg)
 {
     // Cyclic nature of the push button using a lookup table
-    uint64_t curr_time = Count;
+    uint64_t curr_time = TimerCounter;
 
     if((curr_time - lastIsrTime) > 200) // 200ms debounce
     {
@@ -72,11 +43,10 @@ static void IRAM_ATTR button_isr_handler(void *arg)
         // Increment index with wrap-around
         current_interval_idx = (current_interval_idx + 1) % NUM_INTERVALS;
         
-        // Update the active interval
-        interval_ms = (timer_interval_t)LED_INTERVALS[current_interval_idx];
         
         uint16_t val = LED_INTERVALS[current_interval_idx];
-
+        blink_modulus = val;
+        
         if (message_queue != NULL) {
             xQueueSendFromISR(message_queue, &val, &xHigherPriorityTaskWoken);
         }
@@ -98,8 +68,8 @@ void setup()
 
     configure_gpio_pins();
   
-    ESP_ERROR_CHECK(esp_timer_create(&timer_config, &timer_handle));
-    esp_timer_start_periodic(timer_handle, HZ_TO_US(TIMER_FREQ));
+    blink_modulus = LED_INTERVALS[current_interval_idx];
+    configure_ifusi_timer();
 
 
     gpio_install_isr_service(0);
@@ -121,7 +91,7 @@ void app_main()
 {
     setup();
 
-    // xTaskCreate(debugLedTask, "Debug LED", 1024, NULL, tskIDLE_PRIORITY+1, NULL);
+    xTaskCreate(debugLedTask, "Debug LED", 1024, NULL, tskIDLE_PRIORITY+1, NULL);
     static uint16_t msg = 0x00;
     while(1)
     {

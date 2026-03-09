@@ -1,11 +1,10 @@
 #ifndef __IFUSI_GPIO_H
 #define __IFUSI_GPIO_H
 #include "driver/gpio.h"
-#include "esp_err.h"
-#include "esp_log.h"
+#include "ifusi_error.h"
 
 #define DEBUG_LED_PIN GPIO_NUM_2
-#define CAMERA_LED_PIN GPIO_NUM_17
+#define CAMERA_LED_PIN GPIO_NUM_23
 #define BUTTON_INPUT_PIN GPIO_NUM_21
 #define SCREEN_DISPLAY_OUTPUT_PIN   GPIO_NUM_15
 
