@@ -8,6 +8,7 @@
 #include "ifusi_timer.h"
 #include "ifusi_gpio.h"
 #include "ifusi_wireless.h"
+#include "ifusi_uart.h"
 
 #define MESSAGE_QUEUE_SIZE 10
 

@@ -26,6 +26,8 @@ void setup()
     init_esp_now();
 
     register_proper_macaddress();
+
+    init_uart();
 }
 
 void debugLedTask(void* pvParameter)
@@ -55,12 +57,56 @@ void sendButtonPress(void* pvParameter)
 }
 
 
+static void uart_event_task(void *pvParameters) {
+    uart_event_t event;
+    uint8_t* dtmp = (uint8_t*) malloc(UART_BUF_SIZE);
+    
+    for(;;) {
+        // Wait for a UART event to happen
+        if(xQueueReceive(uart0_queue, (void * )&event, (TickType_t)portMAX_DELAY)) {
+            bzero(dtmp, UART_BUF_SIZE);
+            
+            switch(event.type) {
+                // This event triggers when the '\n' is detected
+                case UART_PATTERN_DET: {
+                    size_t buffered_size;
+                    uart_get_buffered_data_len(UART_NUM, &buffered_size);
+                    int pos = uart_pattern_pop_pos(UART_NUM);
+                    
+                    if (pos != -1) {
+                        int read_len = uart_read_bytes(UART_NUM, dtmp, pos + 1, 100 / portTICK_PERIOD_MS);
+                        dtmp[read_len] = '\0';
+                        ESP_LOGI(TAG, "Whole message received: %s", dtmp);
+                        
+                        
+                    }
+                    break;
+                }
+                
+                // Optional: Handle other events like buffer overflows
+                case UART_FIFO_OVF:
+                    ESP_LOGW(TAG, "FIFO Overflow");
+                    uart_flush_input(UART_NUM);
+                    xQueueReset(uart0_queue);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+    }
+    free(dtmp);
+    vTaskDelete(NULL);
+}
+
+
 void app_main() 
 {
     setup();
 
     xTaskCreate(debugLedTask, "Debug LED", 1024, NULL, tskIDLE_PRIORITY+1, NULL);
     xTaskCreate(sendButtonPress, "Send Button Press", 2048, NULL, tskIDLE_PRIORITY+1, NULL);
+    xTaskCreate(uart_event_task, "UART TASK", 4096, NULL, tskIDLE_PRIORITY+2, NULL);
     static uint16_t msg = 0x00;
     while(1)
     {
