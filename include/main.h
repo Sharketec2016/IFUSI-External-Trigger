@@ -4,6 +4,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "esp_log.h"
+#include <stdlib.h>
 #include "ifusi_error.h"
 #include "ifusi_timer.h"
 #include "ifusi_gpio.h"

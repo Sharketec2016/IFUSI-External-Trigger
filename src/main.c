@@ -76,9 +76,22 @@ static void uart_event_task(void *pvParameters) {
                     if (pos != -1) {
                         int read_len = uart_read_bytes(UART_NUM, dtmp, pos + 1, 100 / portTICK_PERIOD_MS);
                         dtmp[read_len] = '\0';
-                        ESP_LOGI(TAG, "Whole message received: %s", dtmp);
+                        ESP_LOGI(TAG, "Whole message received: %s", (char*)dtmp);
                         
+                        // Extract float from message
+                        char *endptr;
+                        float val = strtof((char*)dtmp, &endptr);
                         
+                        if ((char*)dtmp == endptr) {
+                            ESP_LOGW(TAG, "No numeric value found in message");
+                        } else {
+                            ESP_LOGI(TAG, "Extracted float: %.2f", val);
+                            
+                            // You can now use 'val' as needed, e.g., update blink_modulus
+                            blink_modulus = (uint16_t)val; 
+                            xQueueSend(message_queue, &blink_modulus, 0);
+
+                        }
                     }
                     break;
                 }
