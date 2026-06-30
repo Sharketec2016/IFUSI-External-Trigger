@@ -8,7 +8,7 @@
 #include "ifusi_timer.h"
 
 #define DEBUG_LED_PIN GPIO_NUM_2
-#define CAMERA_LED_PIN GPIO_NUM_23
+#define CAMERA_LED_PIN GPIO_NUM_26
 #define BUTTON_INPUT_PIN GPIO_NUM_25
 #define SCREEN_DISPLAY_OUTPUT_PIN   GPIO_NUM_15
 

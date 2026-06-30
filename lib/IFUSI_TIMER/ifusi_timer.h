@@ -13,6 +13,7 @@ typedef enum
 {
     INTERVAL_500MS  = 500,  // 1 Hz (500ms on, 500ms off)
     INTERVAL_250MS  = 250,  // 2 Hz (250ms on, 250ms off)
+    INTERVAL_200MS  = 200,
     INTERVAL_125MS  = 125,  // 4 Hz (125ms on, 125ms off)
     INTERVAL_50MS   = 50,   // 20 Hz
     INTERVAL_45MS   = 45,   // 22.2 Hz

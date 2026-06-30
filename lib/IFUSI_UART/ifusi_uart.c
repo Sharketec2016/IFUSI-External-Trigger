@@ -7,9 +7,11 @@ QueueHandle_t uart0_queue;
 void print_uart_help_menu(void) {
     const char* help_msg = "\n--- IFUSI UART HELP MENU ---\n"
                            "1. Enter a number (e.g., 50.5) to set the blink ON internal in ms (Upper limit is 1000 ms, lower limit is 1 ms).\n"
-                           "2. Type 'retry esp_now' to re-initialize peer discovery.\n"
-                           "3. Type 'curr_rate' to print the current blink rate\n"
-                           "4. Type 'help' to see this menu again.\n"
+                           "2. Type either on (ON) or off (OFF) to control the camera LED.\n"
+                           "3. Type 'trigger' to trigger the camera LED for 100 ms.\n"
+                           "4. Type 'retry esp_now' to re-initialize peer discovery.\n"
+                           "5. Type 'curr_rate' to print the current blink rate\n"
+                           "6. Type 'help' to see this menu again.\n"
                            "----------------------------\n\n";
     uart_write_bytes(UART_NUM, help_msg, strlen(help_msg));
 }

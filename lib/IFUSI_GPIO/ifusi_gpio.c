@@ -7,6 +7,7 @@ volatile uint64_t lastIsrTime = 0x00;
 static const uint16_t LED_INTERVALS[] = {
     INTERVAL_500MS,
     INTERVAL_250MS,
+    INTERVAL_200MS,
     INTERVAL_125MS,
     INTERVAL_50MS,
     INTERVAL_45MS,  
@@ -50,7 +51,7 @@ void configure_gpio_pins(void)
     // Configure LEDs
     ESP_ERROR_CHECK(gpio_config(&debug_led_config));
     ESP_ERROR_CHECK(gpio_config(&camera_led_config));
-    ESP_ERROR_CHECK(gpio_config(&button_input_config));
+    // ESP_ERROR_CHECK(gpio_config(&button_input_config));
 }
 
 

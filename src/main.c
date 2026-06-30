@@ -2,10 +2,6 @@
 
 static const char* TAG = "IFUSI Project";
 
-
-
-
-
 void setup()
 {
     message_queue = xQueueCreate(MESSAGE_QUEUE_SIZE, sizeof(uint16_t));
@@ -16,18 +12,18 @@ void setup()
     configure_gpio_pins();
   
     // Initialize blink_modulus to the first interval
-    blink_modulus = 500; 
-    configure_ifusi_timer();
+    // blink_modulus = 500; 
+    // configure_ifusi_timer();
 
 
-    gpio_install_isr_service(0);
-    gpio_isr_handler_add(BUTTON_INPUT_PIN, button_isr_handler, NULL);
+    // gpio_install_isr_service(0);
+    // gpio_isr_handler_add(BUTTON_INPUT_PIN, button_isr_handler, NULL);
 
-    nvs_init();
-    wifi_init();
-    init_esp_now();
+    // nvs_init();
+    // wifi_init();
+    // init_esp_now();
 
-    register_proper_macaddress();
+    // register_proper_macaddress();
 
     init_uart();
     print_uart_help_menu();
@@ -96,6 +92,24 @@ static void uart_event_task(void *pvParameters) {
                         else if (strstr((char*)dtmp, "help") != NULL) {
                             print_uart_help_menu();
                         }
+                        else if( (strstr((char*)dtmp, "ON") != NULL) || (strstr((char*)dtmp, "on") != NULL) )
+                        {
+                            gpio_set_level(CAMERA_LED_PIN, 1);
+                        }
+                        else if( (strstr((char*)dtmp, "OFF") != NULL) || (strstr((char*)dtmp, "off") != NULL) )
+                        {
+                            gpio_set_level(CAMERA_LED_PIN, 0);
+                        }
+
+                        else if(strstr((char*)dtmp, "trigger") != NULL)
+                        {
+                            gpio_set_level(CAMERA_LED_PIN, 0);
+                            vTaskDelay(pdMS_TO_TICKS(100));
+                            gpio_set_level(CAMERA_LED_PIN, 1);
+                            vTaskDelay(pdMS_TO_TICKS(100));
+                            gpio_set_level(CAMERA_LED_PIN, 0);
+                        }
+
 
                         // Extract float from message
                         char *endptr;
@@ -137,7 +151,7 @@ void app_main()
     setup();
 
     xTaskCreate(debugLedTask, "Debug LED", 1024, NULL, tskIDLE_PRIORITY+1, NULL);
-    xTaskCreate(sendButtonPress, "Send Button Press", 2048, NULL, tskIDLE_PRIORITY+1, NULL);
+    // xTaskCreate(sendButtonPress, "Send Button Press", 2048, NULL, tskIDLE_PRIORITY+1, NULL);
     xTaskCreate(uart_event_task, "UART TASK", 4096, NULL, tskIDLE_PRIORITY+2, NULL);
     static uint16_t msg = 0x00;
     while(1)

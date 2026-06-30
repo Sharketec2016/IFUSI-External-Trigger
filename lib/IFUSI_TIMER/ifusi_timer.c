@@ -17,11 +17,11 @@ esp_timer_create_args_t timer_config = {
 void IRAM_ATTR timerCallback(void* arg)
 {
     TimerCounter++;
-    if(blink_modulus > 0 && (TimerCounter % blink_modulus) == 0)
-    {
-        gpio_set_level(CAMERA_LED_PIN, toggle_display);
-        toggle_display = !toggle_display;
-    }    
+    // if(blink_modulus > 0 && (TimerCounter % blink_modulus) == 0)
+    // {
+    //     gpio_set_level(CAMERA_LED_PIN, toggle_display);
+    //     toggle_display = !toggle_display;
+    // }    
 }
 
 void configure_ifusi_timer(void)
