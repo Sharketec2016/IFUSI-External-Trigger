@@ -106,6 +106,18 @@ void uart_event_task(void *pvParameters) {
                             print_uart_help_menu();
                         }
 
+                        
+                        else if(strstr((char*)dtmp, "trigger") != NULL)
+                        {
+                            gpio_set_level(CAMERA_LED_PIN, 0);
+                            vTaskDelay(pdMS_TO_TICKS(100));
+                            gpio_set_level(CAMERA_LED_PIN, 1);
+                            vTaskDelay(pdMS_TO_TICKS(100));
+                            gpio_set_level(CAMERA_LED_PIN, 0);
+                        }
+
+
+
                         // Extract float from message
                         char *endptr;
                         float val = strtof((char*)dtmp, &endptr);
