@@ -54,63 +54,12 @@ void uart_event_task(void *pvParameters) {
                     if (pos != -1) {
                         int read_len = uart_read_bytes(UART_PORT, dtmp, pos + 1, 100 / portTICK_PERIOD_MS);
                         dtmp[read_len] = '\0';
-                        ESP_LOGI(TAG_UART, "Whole message received: %s", (char*)dtmp);
 
-
-                        
-                        // Check for specific command "retry esp_now"
-                        // Note: strstr is used to find the substring in case there are leading/trailing whitespaces or newlines
-                        if (strstr((char*)dtmp, "retry esp_now") != NULL) {
-#ifdef IFUSI_WIRELESS
-                            ESP_LOGI(TAG_UART, "Command 'retry esp_now' detected. Re-registering MAC address...");
-                            register_proper_macaddress();
-#else
-                            ESP_LOGW(TAG_UART, "Wireless functionality is not enabled. Cannot retry esp_now.");
-#endif
-                        } 
-                        else if( (strstr((char*)dtmp, "ON") != NULL) || (strstr((char*)dtmp, "on") != NULL) )
-                        {
-                            gpio_set_level(CAMERA_LED_PIN, 1);
-                        }
-                        else if( (strstr((char*)dtmp, "OFF") != NULL) || (strstr((char*)dtmp, "off") != NULL) )
-                        {
-                            gpio_set_level(CAMERA_LED_PIN, 0);
-                        }
-
-                        else if(strstr((char*)dtmp, "curr_rate") != NULL)
-                        {
-                            print_current_blink_rate();
-                        }
-                        else if (strstr((char*)dtmp, "help") != NULL) {
-                            print_uart_help_menu();
-                        }
+                        #ifdef IFUSI_DEBUG
+                        ESP_LOGD(TAG_UART, "Whole message received: %s", (char*)dtmp);
+                        #endif
 
                         
-                        else if(strstr((char*)dtmp, "trigger") != NULL)
-                        {
-                            gpio_set_level(CAMERA_LED_PIN, 0);
-                            vTaskDelay(pdMS_TO_TICKS(100));
-                            gpio_set_level(CAMERA_LED_PIN, 1);
-                            vTaskDelay(pdMS_TO_TICKS(100));
-                            gpio_set_level(CAMERA_LED_PIN, 0);
-                        }
-
-
-
-                        // Extract float from message
-                        char *endptr;
-                        float val = strtof((char*)dtmp, &endptr);
-                        
-                        if ((char*)dtmp == endptr) {
-                            ESP_LOGW(TAG_UART, "No numeric value found in message");
-                        } else {
-                            ESP_LOGI(TAG_UART, "Extracted float: %.2f", val);
-                            
-                            // You can now use 'val' as needed, e.g., update blink_modulus
-                            blink_modulus = (uint16_t)val; 
-                            xQueueSend(message_queue, &blink_modulus, 0);
-
-                        }
                         process_serial_line((char*)dtmp);
                     }
                     break;

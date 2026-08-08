@@ -3,12 +3,6 @@
 static const char* TAG_UART_CMDS = "IFUSI_UART";
 
 
-static void print_current_blink_rate(void);
-static void change_blink_modulus(const char* dtmp);
-static void uart_print_error(void);
-
-
-
 static void print_current_blink_rate(void)
 {
     char buf[128];
@@ -53,6 +47,25 @@ static void uart_print_error(void)
     uart_write_bytes(UART_PORT, error_msg, strlen(error_msg));
 }
 
+static void turn_trigger_on(void)
+{
+    gpio_set_level(CAMERA_LED_PIN, 1);
+}
+
+static void turn_trigger_off(void)
+{
+    gpio_set_level(CAMERA_LED_PIN, 0);
+}
+
+static void trigger_cameras(void)
+{
+    gpio_set_level(CAMERA_LED_PIN, 0);
+    vTaskDelay(pdMS_TO_TICKS(100));
+    gpio_set_level(CAMERA_LED_PIN, 1);
+    vTaskDelay(pdMS_TO_TICKS(100));
+    gpio_set_level(CAMERA_LED_PIN, 0);
+}
+
 
 void print_uart_help_menu(void) {
     const char* help_msg = "\r\n--- IFUSI UART HELP MENU ---\r\n"
@@ -66,7 +79,6 @@ void print_uart_help_menu(void) {
     uart_write_bytes(UART_PORT, help_msg, strlen(help_msg));
 }
 
- 
 
 void process_serial_line(const char* dtmp)
 {
@@ -81,24 +93,39 @@ void process_serial_line(const char* dtmp)
 
 // Check for specific command "retry esp_now"
     // Note: strstr is used to find the substring in case there are leading/trailing whitespaces or newlines
-    if (strstr(dtmp, "retry esp_now") != NULL) {
-#ifdef IFUSI_WIRELESS
+    if (strstr(dtmp, "retry esp_now") != NULL) 
+    {
+        #ifdef IFUSI_WIRELESS
         ESP_LOGI(TAG_UART_CMDS, "Command 'retry esp_now' detected. Re-registering MAC address...");
         register_proper_macaddress();
-#else
+        #else
         ESP_LOGW(TAG_UART_CMDS, "Wireless functionality is not enabled. Cannot retry esp_now.");
-#endif
+        #endif
     } 
-
     else if(strstr(dtmp, "curr_rate") != NULL)
     {
         print_current_blink_rate();
     }
-    else if (strstr(dtmp, "help") != NULL) {
+    else if (strstr(dtmp, "help") != NULL) 
+    {
         print_uart_help_menu();
     }
-
-    change_blink_modulus(dtmp);
+    else if((strstr((char*)dtmp, "ON") != NULL) || (strstr((char*)dtmp, "on") != NULL) )
+    {
+        turn_trigger_on();
+    }
+    else if((strstr((char*)dtmp, "OFF") != NULL) || (strstr((char*)dtmp, "off") != NULL) )
+    {
+        turn_trigger_off();
+    }
+    else if(strstr((char*)dtmp, "trigger") != NULL)
+    {
+        trigger_cameras();
+    }
+    else
+    {
+        change_blink_modulus(dtmp);
+    }
 }
 
 
