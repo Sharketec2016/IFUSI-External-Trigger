@@ -7,6 +7,10 @@
 #include "ifusi_error.h"
 #include "ifusi_timer.h"
 
+#ifdef IFUSI_WIRELESS
+#include "ifusi_wireless.h"
+#endif
+
 
 #define UART_NUM            UART_NUM_0
 #define PATTERN_CHR_NUM     (1)
@@ -19,6 +23,7 @@ extern QueueHandle_t uart0_queue;
 void init_uart(void);
 void print_uart_help_menu(void);
 void print_current_blink_rate(void);
+void uart_event_task(void *pvParameters);
 
 
 

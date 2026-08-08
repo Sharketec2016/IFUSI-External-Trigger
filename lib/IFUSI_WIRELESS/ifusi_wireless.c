@@ -5,12 +5,27 @@ static const char* tag = "ESP_NOW_P2P";
 
 uint8_t CAMERA_LED_BLINK_ESP32[] = {0xE4, 0x65, 0xB8, 0x82, 0x57, 0x9C};
 uint8_t COMPUTER_ESP32[] = {0xE4, 0x65, 0xB8, 0x83, 0xC8, 0x44};
-
-
-
 uint8_t PEER_MAC_ADDRESS[6] = {0};
 
-void nvs_init(void)
+
+//Function Declarations
+static void nvs_init(void);
+static void wifi_init(void);
+static void init_esp_now(void);
+
+
+
+void ifusi_wireless_init(void)
+{
+    nvs_init();
+    wifi_init();
+    init_esp_now();
+
+    register_proper_macaddress();
+}
+
+
+static void nvs_init(void)
 {
     esp_err_t ret = nvs_flash_init();
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -21,7 +36,7 @@ void nvs_init(void)
 
 }
 
-void wifi_init(void)
+static void wifi_init(void)
 {
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
@@ -53,7 +68,7 @@ static void on_data_recv(const esp_now_recv_info_t *recv_info, const uint8_t *da
 }
 
 
-void init_esp_now(void)
+static void init_esp_now(void)
 {
     ESP_ERROR_CHECK(esp_now_init());
     ESP_ERROR_CHECK(esp_now_register_send_cb(on_data_sent));

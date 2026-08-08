@@ -4,17 +4,11 @@ QueueHandle_t message_queue;
 
 volatile uint64_t lastIsrTime = 0x00; 
 
+#define X(name) name,
 static const uint16_t LED_INTERVALS[] = {
-    INTERVAL_500MS,
-    INTERVAL_250MS,
-    INTERVAL_200MS,
-    INTERVAL_125MS,
-    INTERVAL_50MS,
-    INTERVAL_45MS,  
-    INTERVAL_40MS,  
-    INTERVAL_35MS, 
-    INTERVAL_20MS
+    LED_BLINK_INTERVALS
 };
+#undef X
 
 
 #define NUM_INTERVALS (sizeof(LED_INTERVALS) / sizeof(LED_INTERVALS[0]))
@@ -45,6 +39,9 @@ gpio_config_t button_input_config = {
     .pull_down_en = GPIO_PULLDOWN_DISABLE,
     .intr_type = GPIO_INTR_NEGEDGE
 };
+//-----------------------------------------------------------------------
+
+
 
 void configure_gpio_pins(void)
 {

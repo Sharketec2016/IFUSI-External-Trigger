@@ -1,7 +1,7 @@
 
 #include "ifusi_uart.h"
 
-static const char* TAG = "IFUSI_UART";
+static const char* TAG_UART = "IFUSI_UART";
 QueueHandle_t uart0_queue;
 
 void print_uart_help_menu(void) {
@@ -41,6 +41,8 @@ void init_uart(void) {
         .source_clk = UART_SCLK_DEFAULT,
     };
 
+    ESP_LOGI(TAG_UART, "Initializing UART with baud rate: %d", uart_config.baud_rate);
+
     // Install driver and get the event queue
     uart_driver_install(UART_NUM, UART_BUF_SIZE * 2, UART_BUF_SIZE * 2, 20, &uart0_queue, 0);
     uart_param_config(UART_NUM, &uart_config);
@@ -51,3 +53,84 @@ void init_uart(void) {
     // Reset the pattern queue length
     uart_pattern_queue_reset(UART_NUM, 20);
 }
+
+
+
+void uart_event_task(void *pvParameters) {
+    uart_event_t event;
+    uint8_t* dtmp = (uint8_t*) malloc(UART_BUF_SIZE);
+    
+    for(;;) {
+        // Wait for a UART event to happen
+        if(xQueueReceive(uart0_queue, (void * )&event, (TickType_t)portMAX_DELAY)) {
+            bzero(dtmp, UART_BUF_SIZE);
+            
+            switch(event.type) {
+                // This event triggers when the '\n' is detected
+                case UART_PATTERN_DET: {
+                    size_t buffered_size;
+                    uart_get_buffered_data_len(UART_NUM, &buffered_size);
+                    int pos = uart_pattern_pop_pos(UART_NUM);
+                    
+                    if (pos != -1) {
+                        int read_len = uart_read_bytes(UART_NUM, dtmp, pos + 1, 100 / portTICK_PERIOD_MS);
+                        dtmp[read_len] = '\0';
+                        ESP_LOGI(TAG_UART, "Whole message received: %s", (char*)dtmp);
+
+
+                        
+                        // Check for specific command "retry esp_now"
+                        // Note: strstr is used to find the substring in case there are leading/trailing whitespaces or newlines
+                        if (strstr((char*)dtmp, "retry esp_now") != NULL) {
+#ifdef IFUSI_WIRELESS
+                            ESP_LOGI(TAG_UART, "Command 'retry esp_now' detected. Re-registering MAC address...");
+                            register_proper_macaddress();
+#else
+                            ESP_LOGW(TAG_UART, "Wireless functionality is not enabled. Cannot retry esp_now.");
+#endif
+                        } 
+
+                        else if(strstr((char*)dtmp, "curr_rate") != NULL)
+                        {
+                            print_current_blink_rate();
+                        }
+                        else if (strstr((char*)dtmp, "help") != NULL) {
+                            print_uart_help_menu();
+                        }
+
+                        // Extract float from message
+                        char *endptr;
+                        float val = strtof((char*)dtmp, &endptr);
+                        
+                        if ((char*)dtmp == endptr) {
+                            ESP_LOGW(TAG_UART, "No numeric value found in message");
+                        } else {
+                            ESP_LOGI(TAG_UART, "Extracted float: %.2f", val);
+                            
+                            // You can now use 'val' as needed, e.g., update blink_modulus
+                            blink_modulus = (uint16_t)val; 
+                            xQueueSend(message_queue, &blink_modulus, 0);
+
+                        }
+                    }
+                    break;
+                }
+                
+                // Optional: Handle other events like buffer overflows
+                case UART_FIFO_OVF:
+                    ESP_LOGW(TAG_UART, "FIFO Overflow");
+                    uart_flush_input(UART_NUM);
+                    xQueueReset(uart0_queue);
+                    break;
+
+                default:
+                    break;
+            }
+        }
+    }
+    free(dtmp);
+    vTaskDelete(NULL);
+}
+
+
+
