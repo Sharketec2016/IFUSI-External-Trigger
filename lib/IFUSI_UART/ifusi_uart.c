@@ -89,6 +89,14 @@ void uart_event_task(void *pvParameters) {
                             ESP_LOGW(TAG_UART, "Wireless functionality is not enabled. Cannot retry esp_now.");
 #endif
                         } 
+                        else if( (strstr((char*)dtmp, "ON") != NULL) || (strstr((char*)dtmp, "on") != NULL) )
+                        {
+                            gpio_set_level(CAMERA_LED_PIN, 1);
+                        }
+                        else if( (strstr((char*)dtmp, "OFF") != NULL) || (strstr((char*)dtmp, "off") != NULL) )
+                        {
+                            gpio_set_level(CAMERA_LED_PIN, 0);
+                        }
 
                         else if(strstr((char*)dtmp, "curr_rate") != NULL)
                         {
