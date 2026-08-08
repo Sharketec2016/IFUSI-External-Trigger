@@ -28,6 +28,13 @@ void setup()
     print_uart_help_menu();
 }
 
+/**
+ * @brief Task to blink the debug LED on the dev board at 2 Hz.
+ * 
+ * This task toggles the state of the debug LED every 1000 ms, and is used to indicate that the RTOS is running.
+ * 
+ * @param pvParameter 
+ */
 void debugLedTask(void* pvParameter)
 {
     static uint8_t toggle = 0x00;
@@ -74,7 +81,7 @@ void app_main()
 
     while(1)
     {
-        vTaskDelay(pdMS_TO_TICKS(1));
+        vTaskDelay(pdMS_TO_TICKS(10));
         taskYIELD();
     }
     
