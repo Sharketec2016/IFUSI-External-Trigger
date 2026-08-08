@@ -24,19 +24,6 @@ static void print_current_blink_rate(void)
 
 }
 
-void print_uart_help_menu(void) {
-    const char* help_msg = "\r\n--- IFUSI UART HELP MENU ---\r\n"
-                           "1. Enter a number (e.g., 50.5) to set the blink ON internal in ms (Upper limit is 1000 ms, lower limit is 1 ms).\r\n"
-                           "2. Type either on (ON) or off (OFF) to control the camera LED.\r\n"
-                           "3. Type 'trigger' to trigger the camera LED for 100 ms.\r\n"
-                           "4. Type 'retry esp_now' to re-initialize peer discovery.\r\n"
-                           "5. Type 'curr_rate' to print the current blink rate\r\n"
-                           "6. Type 'help' to see this menu again.\r\n"
-                           "----------------------------\r\n\n";
-    uart_write_bytes(UART_PORT, help_msg, strlen(help_msg));
-}
-
-
 static void change_blink_modulus(const char* dtmp)
 {
     // Extract float from message
@@ -65,6 +52,21 @@ static void uart_print_error(void)
                             "------------------------\r\n\n";
     uart_write_bytes(UART_PORT, error_msg, strlen(error_msg));
 }
+
+
+void print_uart_help_menu(void) {
+    const char* help_msg = "\r\n--- IFUSI UART HELP MENU ---\r\n"
+                           "1. Enter a number (e.g., 50.5) to set the blink ON internal in ms (Upper limit is 1000 ms, lower limit is 1 ms).\r\n"
+                           "2. Type either on (ON) or off (OFF) to control the camera LED.\r\n"
+                           "3. Type 'trigger' to trigger the camera LED for 100 ms.\r\n"
+                           "4. Type 'retry esp_now' to re-initialize peer discovery.\r\n"
+                           "5. Type 'curr_rate' to print the current blink rate\r\n"
+                           "6. Type 'help' to see this menu again.\r\n"
+                           "----------------------------\r\n\n";
+    uart_write_bytes(UART_PORT, help_msg, strlen(help_msg));
+}
+
+ 
 
 void process_serial_line(const char* dtmp)
 {

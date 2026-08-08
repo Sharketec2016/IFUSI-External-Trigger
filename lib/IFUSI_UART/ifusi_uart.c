@@ -23,7 +23,7 @@ void init_uart(void) {
     uart_driver_install(UART_PORT, UART_BUF_SIZE * 2, UART_BUF_SIZE * 2, 20, &uart0_queue, 0);
     uart_param_config(UART_PORT, &uart_config);
 
-    // Set up the pattern detection for '\n' (Newline)
+    // Set up the pattern detection for '\r' (Newline)
     uart_enable_pattern_det_baud_intr(UART_PORT, '\r', PATTERN_CHR_NUM, 9, 0, 0);
     
     // Reset the pattern queue length
@@ -45,7 +45,7 @@ void uart_event_task(void *pvParameters) {
             bzero(dtmp, UART_BUF_SIZE);
             
             switch(event.type) {
-                // This event triggers when the '\n' is detected
+                // This event triggers when the '\r' is detected
                 case UART_PATTERN_DET: {
                     size_t buffered_size;
                     uart_get_buffered_data_len(UART_PORT, &buffered_size);
