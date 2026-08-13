@@ -3,7 +3,7 @@
 
 volatile uint64_t TimerCounter = 0x00;
 volatile bool toggle_display = false;
-volatile uint16_t blink_modulus = INTERVAL_500MS;
+volatile uint16_t blink_modulus = 500; // Default to 500 ms blink interval
 
 esp_timer_handle_t timer_handle = NULL;
 esp_timer_create_args_t timer_config = {
@@ -17,16 +17,16 @@ esp_timer_create_args_t timer_config = {
 void IRAM_ATTR timerCallback(void* arg)
 {
     TimerCounter++;
-    // if(blink_modulus > 0 && (TimerCounter % blink_modulus) == 0)
-    // {
-    //     gpio_set_level(CAMERA_LED_PIN, toggle_display);
-    //     toggle_display = !toggle_display;
-    // }    
+    if(blink_modulus > 0 && (TimerCounter % blink_modulus) == 0)
+    {
+        gpio_set_level(PHASE_LED_PIN, toggle_display);
+        toggle_display = !toggle_display;
+    }    
 }
 
 void configure_ifusi_timer(void)
 {
-    blink_modulus = INTERVAL_500MS;
+    blink_modulus = 500;
     ESP_ERROR_CHECK(esp_timer_create(&timer_config, &timer_handle));
     esp_timer_start_periodic(timer_handle, HZ_TO_US(TIMER_FREQ));
 }
