@@ -59,7 +59,10 @@ static void on_data_recv(const esp_now_recv_info_t *recv_info, const uint8_t *da
         memcpy(&received_data, data, sizeof(data_packet_t));
 
         ESP_LOGI(tag, "Packet Received. Value received: %d", received_data.period);
+        #ifdef IFUSI_PHASE_DEBUG
         blink_modulus = received_data.period;
+        #endif
+    
     }
     else
     {
