@@ -11,13 +11,9 @@ void setup()
 
     configure_gpio_pins();
   
-    // Initialize blink_modulus to the first interval
-    // blink_modulus = 500; 
-    // configure_ifusi_timer();
-
-
-    // gpio_install_isr_service(0);
-    // gpio_isr_handler_add(BUTTON_INPUT_PIN, button_isr_handler, NULL);
+#ifdef IFUSI_PHASE_DEBUG
+    configure_ifusi_timer();
+#endif //IFUSI_PHASE_DEBUG
 
 #ifdef IFUSI_WIRELESS
     ifusi_wireless_init();
@@ -28,6 +24,8 @@ void setup()
     print_uart_help_menu();
 }
 
+
+#ifdef IFUSI_DEBUG
 /**
  * @brief Task to blink the debug LED on the dev board at 2 Hz.
  * 
@@ -45,6 +43,8 @@ void debugLedTask(void* pvParameter)
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }    
+#endif //IFUSI_DEBUG
+
 
 
 #ifdef IFUSI_WIRELESS
@@ -62,7 +62,7 @@ void sendButtonPress(void* pvParameter)
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
-#endif
+#endif //IFUSI_WIRELESS
 
 
 
@@ -71,12 +71,16 @@ void app_main()
 {
     setup();
 
+    #ifdef IFUSI_DEBUG
     xTaskCreate(debugLedTask, "Debug LED", 1024, NULL, tskIDLE_PRIORITY+1, NULL);
-    xTaskCreate(uart_event_task, "UART TASK", 4096, NULL, tskIDLE_PRIORITY+2, NULL);
-
+    #endif
+    
     #ifdef IFUSI_WIRELESS
     xTaskCreate(sendButtonPress, "Send Button Press", 2048, NULL, tskIDLE_PRIORITY+1, NULL);
     #endif
+    
+    
+    xTaskCreate(uart_event_task, "UART TASK", 4096, NULL, tskIDLE_PRIORITY+2, NULL);
 
 
     while(1)

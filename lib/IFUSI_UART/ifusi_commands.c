@@ -33,8 +33,6 @@ static void change_blink_modulus(const char* dtmp)
         
         // You can now use 'val' as needed, e.g., update blink_modulus
         blink_modulus = (uint16_t)val; 
-        xQueueSend(message_queue, &blink_modulus, 0);
-
     }
 }
 
@@ -49,21 +47,21 @@ static void uart_print_error(void)
 
 static void turn_trigger_on(void)
 {
-    gpio_set_level(CAMERA_LED_PIN, 1);
+    gpio_set_level(CAMERA_TRIGGER_PIN, 1);
 }
 
 static void turn_trigger_off(void)
 {
-    gpio_set_level(CAMERA_LED_PIN, 0);
+    gpio_set_level(CAMERA_TRIGGER_PIN, 0);
 }
 
 static void trigger_cameras(void)
 {
-    gpio_set_level(CAMERA_LED_PIN, 0);
+    gpio_set_level(CAMERA_TRIGGER_PIN, 0);
     vTaskDelay(pdMS_TO_TICKS(100));
-    gpio_set_level(CAMERA_LED_PIN, 1);
+    gpio_set_level(CAMERA_TRIGGER_PIN, 1);
     vTaskDelay(pdMS_TO_TICKS(100));
-    gpio_set_level(CAMERA_LED_PIN, 0);
+    gpio_set_level(CAMERA_TRIGGER_PIN, 0);
 }
 
 

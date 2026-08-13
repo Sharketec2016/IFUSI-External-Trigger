@@ -7,11 +7,14 @@
 #include "ifusi_error.h"
 #include "ifusi_timer.h"
 
+
 #include "ifusi_commands.h"
 
 #ifdef IFUSI_WIRELESS
 #include "ifusi_wireless.h"
 #endif
+
+
 
 
 #define UART_PORT            UART_NUM_0
@@ -21,7 +24,6 @@
 
 
 extern QueueHandle_t uart0_queue;
-
 void init_uart(void);
 void uart_event_task(void *pvParameters);
 
