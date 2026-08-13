@@ -4,7 +4,7 @@
 static const char* TAG_UART = "IFUSI_UART";
 QueueHandle_t uart0_queue;
 
-
+QueueHandle_t message_queue;
 
 
 void init_uart(void) {
@@ -36,9 +36,6 @@ void uart_event_task(void *pvParameters) {
     uart_event_t event;
     uint8_t* dtmp = (uint8_t*) malloc(UART_BUF_SIZE);
     
-    static char line_buf[UART_BUF_SIZE];
-    static size_t line_len = 0;
-
     for(;;) {
         // Wait for a UART event to happen
         if(xQueueReceive(uart0_queue, (void * )&event, (TickType_t)portMAX_DELAY)) {
