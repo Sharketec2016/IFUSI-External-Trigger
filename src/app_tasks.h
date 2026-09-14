@@ -23,9 +23,6 @@ void uart_event_task(void *pvParameters);
 void debugLedTask(void* pvParameter);
 #endif
 
-#ifdef IFUSI_WIRELESS
-void buttonPressTask(void* pvParameter);
-#endif
 
 
 #endif //LEDBLINK__IFUSI_APP_TASKS_H

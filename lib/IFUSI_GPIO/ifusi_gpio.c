@@ -44,8 +44,6 @@ gpio_config_t phase_led_config = {
 
 //-----------------------------------------------------------------------
 
-
-
 void configure_gpio_pins(void)
 {
     // Configure LEDs
@@ -60,7 +58,6 @@ void configure_gpio_pins(void)
 
     ESP_ERROR_CHECK(gpio_config(&camera_trigger_config));
 }
-
 
 void toggleDebugLed(void)
 {

@@ -1,4 +1,14 @@
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "ifusi_commands.h"
 #include "ifusi_uart.h"
+#include "ifusi_gpio.h"
+#include "ifusi_timer.h"
+
+#ifdef IFUSI_WIRELESS
+#include "ifusi_wireless.h"
+#endif
+
 
 static const char* TAG_UART_CMDS = "IFUSI_UART";
 

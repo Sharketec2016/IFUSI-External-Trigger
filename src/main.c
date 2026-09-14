@@ -4,18 +4,16 @@ static const char* TAG = "IFUSI Project";
 
 void setup()
 {
-    message_queue = xQueueCreate(MESSAGE_QUEUE_SIZE, sizeof(uint16_t));
-    if (message_queue == NULL) {
-        ESP_LOGE(TAG, "Failed to create message queue");
-    }
-
+    ESP_LOGI(TAG, "Starting IFUSI Project Setup...");
     configure_gpio_pins();
   
 #ifdef IFUSI_PHASE_DEBUG
+    ESP_LOGD(TAG, "Configuring IFUSI timer for phase debugging...");
     configure_ifusi_timer();
 #endif //IFUSI_PHASE_DEBUG
 
 #ifdef IFUSI_WIRELESS
+    ESP_LOGI(TAG, "Initializing IFUSI wireless functionality...");
     ifusi_wireless_init();
 #endif
 
@@ -31,15 +29,10 @@ void app_main()
     #ifdef IFUSI_DEBUG
     xTaskCreate(debugLedTask, "Debug LED", 1024, NULL, tskIDLE_PRIORITY+1, NULL);
     #endif
-    
-    #ifdef IFUSI_WIRELESS
-    xTaskCreate(buttonPressTask, "Send Button Press", 2048, NULL, tskIDLE_PRIORITY+1, NULL);
-    #endif
-    
-    
+        
     xTaskCreate(uart_event_task, "UART TASK", 4096, NULL, tskIDLE_PRIORITY+2, NULL);
 
-
+    ESP_LOGI(TAG, "IFUSI Project Setup Complete. Entering main loop...");
     while(1)
     {
         vTaskDelay(pdMS_TO_TICKS(10));
