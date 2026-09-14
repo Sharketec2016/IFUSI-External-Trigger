@@ -1,5 +1,12 @@
 #include "ifusi_wireless.h"
-
+#include "esp_netif.h"
+#include "nvs_flash.h"
+#include "esp_event.h"
+#include "esp_wifi.h"
+#include "esp_now.h"
+#include "esp_mac.h"
+#include "ifusi_error.h"
+#include "ifusi_timer.h"
 static const char* tag = "ESP_NOW_P2P";
 
 
@@ -8,11 +15,16 @@ uint8_t COMPUTER_ESP32[] = {0xE4, 0x65, 0xB8, 0x83, 0xC8, 0x44};
 uint8_t PEER_MAC_ADDRESS[6] = {0};
 
 
+typedef struct {
+    uint16_t period;
+} __attribute__((packed)) data_packet_t;
+
 //Function Declarations
 static void nvs_init(void);
 static void wifi_init(void);
 static void init_esp_now(void);
-
+static void add_esp_now_peer(uint8_t* PEER_MAC, uint8_t channel, bool encryption);
+static void transmit_esp_now_data(uint16_t period);
 
 
 void ifusi_wireless_init(void)
@@ -23,7 +35,6 @@ void ifusi_wireless_init(void)
 
     register_proper_macaddress();
 }
-
 
 static void nvs_init(void)
 {
