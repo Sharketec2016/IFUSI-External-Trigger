@@ -24,8 +24,9 @@
 
 
 extern QueueHandle_t uart0_queue;
+extern QueueHandle_t message_queue;
 void init_uart(void);
-void uart_event_task(void *pvParameters);
+
 
 
 #endif

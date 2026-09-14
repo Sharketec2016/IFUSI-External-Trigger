@@ -19,7 +19,13 @@ void IRAM_ATTR timerCallback(void* arg)
     TimerCounter++;
     if(blink_modulus > 0 && (TimerCounter % blink_modulus) == 0)
     {
-        gpio_set_level(PHASE_LED_PIN, toggle_display);
+        if (toggle_display) {
+            setPhaseLedHigh();
+        }
+        else {
+            setPhaseLedLow();
+        }
+
         toggle_display = !toggle_display;
     }    
 }

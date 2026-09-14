@@ -24,49 +24,6 @@ void setup()
     print_uart_help_menu();
 }
 
-
-#ifdef IFUSI_DEBUG
-/**
- * @brief Task to blink the debug LED on the dev board at 2 Hz.
- * 
- * This task toggles the state of the debug LED every 1000 ms, and is used to indicate that the RTOS is running.
- * 
- * @param pvParameter 
- */
-void debugLedTask(void* pvParameter)
-{
-    static uint8_t toggle = 0x00;
-    while(1)
-    {
-        gpio_set_level(DEBUG_LED_PIN, toggle);
-        toggle ^= 1;
-        vTaskDelay(pdMS_TO_TICKS(1000));
-    }
-}    
-#endif //IFUSI_DEBUG
-
-
-
-#ifdef IFUSI_WIRELESS
-void sendButtonPress(void* pvParameter)
-{
-    static uint16_t msg = 0x00;
-    while(1)
-    {
-        if(message_queue != NULL && xQueueReceive(message_queue, &msg, 0) == pdTRUE)
-        {
-            ESP_LOGI(TAG, "Button Pressed: %d. Sending message", msg);
-    
-            transmit_esp_now_data(msg);
-        }      
-        vTaskDelay(pdMS_TO_TICKS(10));
-    }
-}
-#endif //IFUSI_WIRELESS
-
-
-
-
 void app_main() 
 {
     setup();
@@ -76,7 +33,7 @@ void app_main()
     #endif
     
     #ifdef IFUSI_WIRELESS
-    xTaskCreate(sendButtonPress, "Send Button Press", 2048, NULL, tskIDLE_PRIORITY+1, NULL);
+    xTaskCreate(buttonPressTask, "Send Button Press", 2048, NULL, tskIDLE_PRIORITY+1, NULL);
     #endif
     
     

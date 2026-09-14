@@ -47,21 +47,21 @@ static void uart_print_error(void)
 
 static void turn_trigger_on(void)
 {
-    gpio_set_level(CAMERA_TRIGGER_PIN, 1);
+    setTriggerPinHigh();
 }
 
 static void turn_trigger_off(void)
 {
-    gpio_set_level(CAMERA_TRIGGER_PIN, 0);
+    setTriggerPinLow();
 }
 
 static void trigger_cameras(void)
 {
-    gpio_set_level(CAMERA_TRIGGER_PIN, 0);
+    setTriggerPinLow();
     vTaskDelay(pdMS_TO_TICKS(100));
-    gpio_set_level(CAMERA_TRIGGER_PIN, 1);
+    setTriggerPinHigh();
     vTaskDelay(pdMS_TO_TICKS(100));
-    gpio_set_level(CAMERA_TRIGGER_PIN, 0);
+    setTriggerPinLow();
 }
 
 
