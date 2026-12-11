@@ -1,11 +1,14 @@
 
 #include "ifusi_uart.h"
+#include "ifusi_commands.h"
+
+
+
 
 static const char* TAG_UART = "IFUSI_UART";
 QueueHandle_t uart0_queue;
 
-QueueHandle_t message_queue;
-
+uint8_t* uart_buff = NULL;
 
 void init_uart(void) {
     uart_config_t uart_config = {
@@ -28,55 +31,62 @@ void init_uart(void) {
     
     // Reset the pattern queue length
     uart_pattern_queue_reset(UART_PORT, 20);
+
+    uart_buff = (uint8_t*) malloc(UART_BUF_SIZE);
+
 }
 
-
-
-void uart_event_task(void *pvParameters) {
+void uartProcessEvent(void)
+{
     uart_event_t event;
-    uint8_t* dtmp = (uint8_t*) malloc(UART_BUF_SIZE);
-    
-    for(;;) {
-        // Wait for a UART event to happen
-        if(xQueueReceive(uart0_queue, (void * )&event, (TickType_t)portMAX_DELAY)) {
-            bzero(dtmp, UART_BUF_SIZE);
-            
-            switch(event.type) {
-                // This event triggers when the '\r' is detected
-                case UART_PATTERN_DET: {
-                    size_t buffered_size;
-                    uart_get_buffered_data_len(UART_PORT, &buffered_size);
-                    int pos = uart_pattern_pop_pos(UART_PORT);
-                    
-                    if (pos != -1) {
-                        int read_len = uart_read_bytes(UART_PORT, dtmp, pos + 1, 100 / portTICK_PERIOD_MS);
-                        dtmp[read_len] = '\0';
+// Wait for a UART event to happen
+    if(xQueueReceive(uart0_queue, (void * )&event, (TickType_t)portMAX_DELAY)) {
+        bzero(uart_buff, UART_BUF_SIZE);
 
-                        #ifdef IFUSI_DEBUG
-                        ESP_LOGD(TAG_UART, "Whole message received: %s", (char*)dtmp);
-                        #endif
+        switch(event.type) {
+            // This event triggers when the '\r' is detected
+            case UART_PATTERN_DET: {
+                size_t buffered_size;
+                uart_get_buffered_data_len(UART_PORT, &buffered_size);
+                int pos = uart_pattern_pop_pos(UART_PORT);
 
-                        
-                        process_serial_line((char*)dtmp);
-                    }
-                    break;
+                if (pos != -1) {
+                    int read_len = uart_read_bytes(UART_PORT, uart_buff, pos + 1, 100 / portTICK_PERIOD_MS);
+                    uart_buff[read_len] = '\0';
+
+#ifdef IFUSI_DEBUG
+                    ESP_LOGD(TAG_UART, "Whole message received: %s", (char*)uart_buff);
+#endif
+
+
+                    process_serial_line((char*)uart_buff);
                 }
-                
-                // Optional: Handle other events like buffer overflows
-                case UART_FIFO_OVF:
-                    ESP_LOGW(TAG_UART, "FIFO Overflow");
-                    uart_flush_input(UART_PORT);
-                    xQueueReset(uart0_queue);
-                    break;
-
-                default:
-                    break;
+                break;
             }
+
+            // Optional: Handle other events like buffer overflows
+            case UART_FIFO_OVF:
+                ESP_LOGW(TAG_UART, "FIFO Overflow");
+                uart_flush_input(UART_PORT);
+                xQueueReset(uart0_queue);
+                break;
+
+            default:
+                break;
         }
     }
-    free(dtmp);
-    vTaskDelete(NULL);
 }
+
+void uartFreeBuffer(void)
+{
+    if (uart_buff != NULL) {
+        free(uart_buff);
+        uart_buff = NULL;
+    }
+}
+
+
+
 
 
 

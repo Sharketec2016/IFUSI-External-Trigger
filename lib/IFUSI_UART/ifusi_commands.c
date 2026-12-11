@@ -1,4 +1,14 @@
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "ifusi_commands.h"
 #include "ifusi_uart.h"
+#include "ifusi_gpio.h"
+#include "ifusi_timer.h"
+
+#ifdef IFUSI_WIRELESS
+#include "ifusi_wireless.h"
+#endif
+
 
 static const char* TAG_UART_CMDS = "IFUSI_UART";
 
@@ -47,21 +57,21 @@ static void uart_print_error(void)
 
 static void turn_trigger_on(void)
 {
-    gpio_set_level(CAMERA_TRIGGER_PIN, 1);
+    setTriggerPinHigh();
 }
 
 static void turn_trigger_off(void)
 {
-    gpio_set_level(CAMERA_TRIGGER_PIN, 0);
+    setTriggerPinLow();
 }
 
 static void trigger_cameras(void)
 {
-    gpio_set_level(CAMERA_TRIGGER_PIN, 0);
+    setTriggerPinLow();
     vTaskDelay(pdMS_TO_TICKS(100));
-    gpio_set_level(CAMERA_TRIGGER_PIN, 1);
+    setTriggerPinHigh();
     vTaskDelay(pdMS_TO_TICKS(100));
-    gpio_set_level(CAMERA_TRIGGER_PIN, 0);
+    setTriggerPinLow();
 }
 
 
