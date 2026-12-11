@@ -1,4 +1,4 @@
-# LEDBlink__IFUSI — External Camera Trigger
+# IFUSI-External-Trigger
 
 Firmware for an ESP32 that generates a **camera trigger pulse** and a synchronized
 **phase-reference LED** for lab testing at the SCSU Astro Lab (IFUSI project). It is
