@@ -5,7 +5,7 @@
 
 
 
-static const char* TAG_UART = "IFUSI_UART";
+static const char* TAG_UART = "ifusi_uart";
 QueueHandle_t uart0_queue;
 
 uint8_t* uart_buff = NULL;

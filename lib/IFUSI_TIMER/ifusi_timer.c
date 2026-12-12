@@ -3,6 +3,7 @@
 #include "ifusi_error.h"
 #include "ifusi_gpio.h"
 
+const char *timer_tag = "ifusi_timer";
 
 #define TIMER_PERIOD_US 1000 // 1 kHz timer period in microseconds
 
@@ -22,7 +23,7 @@ esp_timer_create_args_t timer_config = {
 };
 
 
-void IRAM_ATTR timerCallback(void* arg)
+void timerCallback(void* arg)
 {
     TimerCounter++;
     if(blink_modulus > 0 && (TimerCounter % blink_modulus) == 0)

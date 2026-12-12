@@ -10,7 +10,7 @@
 #endif
 
 
-static const char* TAG_UART_CMDS = "IFUSI_UART";
+static const char* TAG_UART_CMDS = "ifusi_commands";
 
 
 static void print_current_blink_rate(void)
@@ -65,7 +65,7 @@ static void turn_trigger_off(void)
     setTriggerPinLow();
 }
 
-static void trigger_cameras(void)
+void trigger_cameras(void)
 {
     setTriggerPinLow();
     vTaskDelay(pdMS_TO_TICKS(100));
@@ -80,9 +80,8 @@ void print_uart_help_menu(void) {
                            "1. Enter a number (e.g., 50.5) to set the blink ON internal in ms (Upper limit is 1000 ms, lower limit is 1 ms).\r\n"
                            "2. Type either on (ON) or off (OFF) to control the camera LED.\r\n"
                            "3. Type 'trigger' to trigger the camera LED for 100 ms.\r\n"
-                           "4. Type 'retry esp_now' to re-initialize peer discovery.\r\n"
-                           "5. Type 'curr_rate' to print the current blink rate\r\n"
-                           "6. Type 'help' to see this menu again.\r\n"
+                           "4. Type 'curr_rate' to print the current blink rate\r\n"
+                           "5. Type 'help' to see this menu again.\r\n"
                            "----------------------------\r\n\n";
     uart_write_bytes(UART_PORT, help_msg, strlen(help_msg));
 }
@@ -101,16 +100,7 @@ void process_serial_line(const char* dtmp)
 
 // Check for specific command "retry esp_now"
     // Note: strstr is used to find the substring in case there are leading/trailing whitespaces or newlines
-    if (strstr(dtmp, "retry esp_now") != NULL) 
-    {
-        #ifdef IFUSI_WIRELESS
-        ESP_LOGI(TAG_UART_CMDS, "Command 'retry esp_now' detected. Re-registering MAC address...");
-        register_proper_macaddress();
-        #else
-        ESP_LOGW(TAG_UART_CMDS, "Wireless functionality is not enabled. Cannot retry esp_now.");
-        #endif
-    } 
-    else if(strstr(dtmp, "curr_rate") != NULL)
+    if(strstr(dtmp, "curr_rate") != NULL)
     {
         print_current_blink_rate();
     }
@@ -128,7 +118,14 @@ void process_serial_line(const char* dtmp)
     }
     else if(strstr((char*)dtmp, "trigger") != NULL)
     {
-        trigger_cameras();
+        if (wireless_role == WIRELESS_ROLE_TRIGGER)
+        {
+            trigger_cameras();
+        }
+        else if (wireless_role == WIRELESS_ROLE_COMPUTER)
+        {
+            transmit_trigger();
+        }
     }
     else
     {

@@ -1,6 +1,6 @@
 #include "main.h"
 
-static const char* TAG = "IFUSI Project";
+static const char* TAG = "main";
 
 void setup()
 {
@@ -29,7 +29,15 @@ void app_main()
     #ifdef IFUSI_DEBUG
     xTaskCreate(debugLedTask, "Debug LED", 1024, NULL, tskIDLE_PRIORITY+1, NULL);
     #endif
-        
+    
+    #ifdef IFUSI_WIRELESS
+    if (wireless_role == WIRELESS_ROLE_COMPUTER)
+    {
+        xTaskCreate(broadcastTask, "Broadcast Task", 4096, NULL, tskIDLE_PRIORITY+1, NULL);
+    }
+    #endif
+
+
     xTaskCreate(uart_event_task, "UART TASK", 4096, NULL, tskIDLE_PRIORITY+2, NULL);
 
     ESP_LOGI(TAG, "IFUSI Project Setup Complete. Entering main loop...");

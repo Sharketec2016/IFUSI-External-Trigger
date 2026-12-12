@@ -7,33 +7,68 @@
 #include "esp_mac.h"
 #include "ifusi_error.h"
 #include "ifusi_timer.h"
-static const char* tag = "ESP_NOW_P2P";
+#include "ifusi_gpio.h"
+#include "ifusi_fifo.h"
+#include "ifusi_commands.h"
 
-
-uint8_t CAMERA_LED_BLINK_ESP32[] = {0xE4, 0x65, 0xB8, 0x82, 0x57, 0x9C};
-uint8_t COMPUTER_ESP32[] = {0xE4, 0x65, 0xB8, 0x83, 0xC8, 0x44};
-uint8_t PEER_MAC_ADDRESS[6] = {0};
-
+static const char* wireless_tag = "ifusi_wireless";
 
 typedef struct {
-    uint16_t period;
+    uint8_t data[UINT8_MAX];
+    uint8_t size;
 } __attribute__((packed)) data_packet_t;
+
+
+typedef enum
+{
+    TRIGGER = 0x10
+} IFUSI_OPCODES;
+
+
+
+uint8_t TRIGGER_ESP32[6] = {0};
+uint8_t PEER_MAC_ADDRESS[6] = {0};
+wireless_role_t wireless_role = WIRELESS_ROL_UNEFINED;
+static const uint8_t BCAST_MAC_ADDRESS[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+wireless_state_t wireless_state = WIRELESS_STATE_UNDEFINED;
+
+fifo_t *ifusi_fifo;
 
 //Function Declarations
 static void nvs_init(void);
 static void wifi_init(void);
 static void init_esp_now(void);
 static void add_esp_now_peer(uint8_t* PEER_MAC, uint8_t channel, bool encryption);
-static void transmit_esp_now_data(uint16_t period);
-
+static void transmit_esp_now_data(const uint8_t *peer_addr, const uint8_t *data, size_t len);
+static void enter_broad_cast_mode(void);
+static void parse_received_msg(const data_packet_t received_data);
 
 void ifusi_wireless_init(void)
 {
+    ifusi_fifo = FIFO_Init(255);
+
     nvs_init();
     wifi_init();
     init_esp_now();
 
-    register_proper_macaddress();
+    if (wireless_role == WIRELESS_ROL_UNEFINED) {
+        ESP_LOGW(wireless_tag, "Wireless role is undefined. Please check the ROLE_SELECT_PIN configuration and restart the device.");
+    } else {
+        ESP_LOGI(wireless_tag, "Wireless role set to: %s", wireless_role == WIRELESS_ROLE_COMPUTER ? "COMPUTER" : "TRIGGER");
+
+        if (wireless_role == WIRELESS_ROLE_COMPUTER)
+        {
+            // if we are the computer, we are only transmitting. So we need to broadcast our MAC to the trigger. 
+            //The trigger will add us as a peer and then send us its mac to pair with us. 
+            enter_broad_cast_mode();
+        }
+        else
+        {
+            // if we are the trigger, we are only receiving. So we need to wait for the computer to broadcast its MAC to us. 
+            //Once we receive the broadcast, we will add the computer as a peer and then send our mac to the computer to pair with us. 
+            ESP_LOGI(wireless_tag, "Waiting for broadcast from COMPUTER_ESP32...");
+        }
+    }
 }
 
 static void nvs_init(void)
@@ -60,40 +95,77 @@ static void wifi_init(void)
 
 // Callback when data is SENT
 static void on_data_sent(const esp_now_send_info_t *mac_addr, esp_now_send_status_t status) {
-    ESP_LOGI(tag, "Send Status: %s", status == ESP_NOW_SEND_SUCCESS ? "Success" : "Fail");
+    ESP_LOGI(wireless_tag, "Send Status: %s | Destination: " MACSTR, status == ESP_NOW_SEND_SUCCESS ? "Success" : "Fail", MAC2STR(mac_addr->des_addr));
 }
 
 // Callback when data is RECEIVED
 static void on_data_recv(const esp_now_recv_info_t *recv_info, const uint8_t *data, int len) {
     data_packet_t received_data;
-    if (len == sizeof(data_packet_t)) {
-        memcpy(&received_data, data, sizeof(data_packet_t));
+    memcpy(&received_data.data, data, len);
+    received_data.size = len;
 
-        ESP_LOGI(tag, "Packet Received. Value received: %d", received_data.period);
-        #ifdef IFUSI_PHASE_DEBUG
-        blink_modulus = received_data.period;
-        #endif
-    
-    }
-    else
-    {
-        ESP_LOGW(tag, "WARNING: Received a packet whose length differed from expectation. Expected: %d, Received: %d", (int)sizeof(data_packet_t), len);
+
+    ESP_LOGI(wireless_tag, "Received data: %.*s from " MACSTR, (int)received_data.size, (const char*)received_data.data, MAC2STR(recv_info->src_addr));
+    ESP_LOGI(wireless_tag, "State: %d | Role: %d", wireless_state, wireless_role);
+    if (wireless_state == WIRELESS_STATE_BROADCASTING && wireless_role == WIRELESS_ROLE_COMPUTER) {
+        ESP_LOGI(wireless_tag, "Received data while broadcasting from " MACSTR ". Size: %d, Data: %.*s", MAC2STR(recv_info->src_addr), received_data.size, (int)received_data.size, (const char*)received_data.data);
+        //at this point we are going to attempt to add the peer mac.
+        add_esp_now_peer((uint8_t*)recv_info->src_addr, 0, false);
+        memcpy(TRIGGER_ESP32, recv_info->src_addr, ESP_NOW_ETH_ALEN);
+        esp_now_del_peer(BCAST_MAC_ADDRESS); //Remove the broadcast peer so we can communicate with the new peer.
+
+        wireless_state = WIRELESS_STATE_IDLE; //Set the state to idle so we can communicate with the new peer.
+    } else if (wireless_role == WIRELESS_ROLE_TRIGGER) {
+        ESP_LOGI(wireless_tag, "Received data from " MACSTR ": %.*s", MAC2STR(recv_info->src_addr), (int)received_data.size, (const char*)received_data.data);
+        
+        //We received some data from someone. Are they already a peer. If not add them
+        //We are never in broadcast mode when the triggering module, so we do NOT need to worry about removing the MAC
+        if (!esp_now_is_peer_exist(recv_info->src_addr))
+        {
+            esp_now_peer_info_t p = {0};
+            memcpy(p.peer_addr, recv_info->src_addr, ESP_NOW_ETH_ALEN);
+            p.ifidx = WIFI_IF_STA;
+            p.channel = 0;
+            p.encrypt = false;
+            esp_now_add_peer(&p);
+        }
+
+        parse_received_msg(received_data);
+        //respond
+        transmit_esp_now_data(recv_info->src_addr, received_data.data, received_data.size); //send a response with the same data that we just received. 
     }
 }
-
 
 static void init_esp_now(void)
 {
     ESP_ERROR_CHECK(esp_now_init());
     ESP_ERROR_CHECK(esp_now_register_send_cb(on_data_sent));
     ESP_ERROR_CHECK(esp_now_register_recv_cb(on_data_recv));
+    wireless_role = getWirelessRoleSelectPinLevel() == 0 ? WIRELESS_ROLE_TRIGGER : WIRELESS_ROLE_COMPUTER;
+}
+
+static void parse_received_msg(const data_packet_t received_data)
+{
+    uint8_t opcode = received_data.data[0];
+
+    if (opcode == TRIGGER)
+    {
+        ESP_LOGI(wireless_tag, "Received TRIGGER signal");
+        trigger_cameras();
+    }
+}
+
+void transmit_trigger(void)
+{
+    uint8_t trigger_msg[2] = {TRIGGER, 0x01};
+    transmit_esp_now_data(TRIGGER_ESP32, trigger_msg, 2);
 }
 
 
 void add_esp_now_peer(uint8_t* PEER_MAC, uint8_t channel, bool encryption)
 {
     if (esp_now_is_peer_exist(PEER_MAC)) {
-        ESP_LOGI(tag, "Peer already exists, skipping add.");
+        ESP_LOGI(wireless_tag, "Peer already exists, skipping add.");
         return;
     }
 
@@ -102,48 +174,54 @@ void add_esp_now_peer(uint8_t* PEER_MAC, uint8_t channel, bool encryption)
     peer_info.channel = channel;
     peer_info.encrypt = encryption;
     ESP_ERROR_CHECK(esp_now_add_peer(&peer_info));
-    ESP_LOGI(tag, "Successfully added peer: " MACSTR, MAC2STR(PEER_MAC));
+    ESP_LOGI(wireless_tag, "Successfully added peer: " MACSTR, MAC2STR(PEER_MAC));
 }
 
-void transmit_esp_now_data(uint16_t period)
+static void transmit_esp_now_data(const uint8_t *peer_addr, const uint8_t *data, size_t len)
 {
     data_packet_t tx_packet;
-    tx_packet.period = period;
+ 
+    if (!peer_addr)
+    {
+        ESP_LOGE(wireless_tag, "Peer address is null, cannot transmit data");
+        return;
+    }
 
-    esp_err_t err = esp_now_send(PEER_MAC_ADDRESS, (uint8_t*)&tx_packet, sizeof(tx_packet));
+    if (!data || len == 0 || len > sizeof(tx_packet.data))
+    {
+        ESP_LOGE(wireless_tag, "Either data is null, or the length passed is 0 or larger than 256: Len %d", len);
+        return;
+    }
+ 
+    memcpy(tx_packet.data, data, len);
+    tx_packet.size = len;
+
+    esp_err_t err = esp_now_send(peer_addr, (uint8_t*)&tx_packet.data, tx_packet.size);
 
     if(err == ESP_ERR_ESPNOW_NOT_INIT)
     {
-        ESP_LOGE(tag, "ERROR: ESP-NOW not initialized.");
+        ESP_LOGE(wireless_tag, "ERROR: ESP-NOW not initialized.");
     }
     else if(err == ESP_ERR_ESPNOW_NOT_FOUND)
     {
-        ESP_LOGE(tag, "ERROR: Peer mac address is not recognized. Mac address: " MACSTR, MAC2STR(PEER_MAC_ADDRESS));
+        ESP_LOGE(wireless_tag, "ERROR: Peer mac address is not recognized. Mac address: " MACSTR, MAC2STR(peer_addr));
     }
 }
 
-void register_proper_macaddress(void)
+void enter_broad_cast_mode(void)
 {
-    uint8_t mac[6];
-    esp_read_mac(mac, ESP_MAC_WIFI_STA);
+    esp_now_peer_info_t peer_info = {
+        .channel = 0,
+        .encrypt = false,
+        .ifidx = WIFI_IF_STA,
+    };
+    memcpy(peer_info.peer_addr, BCAST_MAC_ADDRESS, sizeof(BCAST_MAC_ADDRESS));
+    ESP_ERROR_CHECK(esp_now_add_peer(&peer_info));
+    wireless_state = WIRELESS_STATE_BROADCASTING;
+    ESP_LOGI(wireless_tag, "Entered broadcast mode. Broadcasting to MAC: " MACSTR, MAC2STR(BCAST_MAC_ADDRESS));
+}
 
-    ESP_LOGI(tag, "Current MAC: " MACSTR, MAC2STR(mac));
-
-    // memcmp returns 0 if they are equal
-    if(memcmp(mac, COMPUTER_ESP32, 6) == 0)
-    {
-        ESP_LOGI(tag, "Board identified as: COMPUTER_ESP32. Adding CAMERA_LED_BLINK_ESP32 as peer.");
-        add_esp_now_peer(CAMERA_LED_BLINK_ESP32, 0, false);
-        memcpy(PEER_MAC_ADDRESS, CAMERA_LED_BLINK_ESP32, 6);
-    }
-    else if(memcmp(mac, CAMERA_LED_BLINK_ESP32, 6) == 0)
-    {
-        ESP_LOGI(tag, "Board identified as: CAMERA_LED_BLINK_ESP32. Adding COMPUTER_ESP32 as peer.");
-        add_esp_now_peer(COMPUTER_ESP32, 0, false);
-        memcpy(PEER_MAC_ADDRESS, COMPUTER_ESP32, 6);
-    }
-    else
-    {
-        ESP_LOGW(tag, "Board MAC does not match COMPUTER_ESP32 or CAMERA_LED_BLINK_ESP32.");
-    }
+void broadcast_station(void)
+{
+    transmit_esp_now_data(BCAST_MAC_ADDRESS, (uint8_t[3]){0x01, 0x02, 0x03}, 3);
 }

@@ -9,8 +9,10 @@
 #define UART_BUF_SIZE       (1024)
 #define RD_BUF_SIZE         (BUF_SIZE)
 
+
 void process_serial_line(const char* dtmp);
 void print_uart_help_menu(void);
+void trigger_cameras(void);
 
 
 
