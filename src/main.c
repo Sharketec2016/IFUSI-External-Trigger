@@ -19,7 +19,7 @@ void setup()
 
 
     init_uart();
-    print_uart_help_menu();
+
 }
 
 void app_main() 

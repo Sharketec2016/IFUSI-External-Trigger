@@ -8,7 +8,6 @@
 #include "ifusi_error.h"
 #include "ifusi_timer.h"
 #include "ifusi_gpio.h"
-#include "ifusi_fifo.h"
 #include "ifusi_commands.h"
 
 static const char* wireless_tag = "ifusi_wireless";
@@ -19,20 +18,14 @@ typedef struct {
 } __attribute__((packed)) data_packet_t;
 
 
-typedef enum
-{
-    TRIGGER = 0x10
-} IFUSI_OPCODES;
+#define TRIGGER_OPCODE 0x10
 
 
 
-uint8_t TRIGGER_ESP32[6] = {0};
-uint8_t PEER_MAC_ADDRESS[6] = {0};
 wireless_role_t wireless_role = WIRELESS_ROL_UNEFINED;
 static const uint8_t BCAST_MAC_ADDRESS[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 wireless_state_t wireless_state = WIRELESS_STATE_UNDEFINED;
 
-fifo_t *ifusi_fifo;
 
 //Function Declarations
 static void nvs_init(void);
@@ -45,8 +38,7 @@ static void parse_received_msg(const data_packet_t received_data);
 
 void ifusi_wireless_init(void)
 {
-    ifusi_fifo = FIFO_Init(255);
-
+    wireless_state = WIRELESS_STATE_IDLE;
     nvs_init();
     wifi_init();
     init_esp_now();
@@ -106,12 +98,10 @@ static void on_data_recv(const esp_now_recv_info_t *recv_info, const uint8_t *da
 
 
     ESP_LOGI(wireless_tag, "Received data: %.*s from " MACSTR, (int)received_data.size, (const char*)received_data.data, MAC2STR(recv_info->src_addr));
-    ESP_LOGI(wireless_tag, "State: %d | Role: %d", wireless_state, wireless_role);
     if (wireless_state == WIRELESS_STATE_BROADCASTING && wireless_role == WIRELESS_ROLE_COMPUTER) {
         ESP_LOGI(wireless_tag, "Received data while broadcasting from " MACSTR ". Size: %d, Data: %.*s", MAC2STR(recv_info->src_addr), received_data.size, (int)received_data.size, (const char*)received_data.data);
         //at this point we are going to attempt to add the peer mac.
         add_esp_now_peer((uint8_t*)recv_info->src_addr, 0, false);
-        memcpy(TRIGGER_ESP32, recv_info->src_addr, ESP_NOW_ETH_ALEN);
         esp_now_del_peer(BCAST_MAC_ADDRESS); //Remove the broadcast peer so we can communicate with the new peer.
 
         wireless_state = WIRELESS_STATE_IDLE; //Set the state to idle so we can communicate with the new peer.
@@ -148,17 +138,26 @@ static void parse_received_msg(const data_packet_t received_data)
 {
     uint8_t opcode = received_data.data[0];
 
-    if (opcode == TRIGGER)
+    if (opcode == TRIGGER_OPCODE)
     {
-        ESP_LOGI(wireless_tag, "Received TRIGGER signal");
         trigger_cameras();
     }
 }
 
 void transmit_trigger(void)
 {
-    uint8_t trigger_msg[2] = {TRIGGER, 0x01};
-    transmit_esp_now_data(TRIGGER_ESP32, trigger_msg, 2);
+    uint8_t trigger_msg = TRIGGER_OPCODE;
+
+    esp_now_peer_info_t peer;
+    esp_now_peer_num_t num;
+
+    ESP_ERROR_CHECK(esp_now_get_peer_num(&num));
+    bool from_head = true;
+    while (esp_now_fetch_peer(from_head, &peer) == ESP_OK)
+    {
+        from_head = false;
+        transmit_esp_now_data(peer.peer_addr, &trigger_msg, sizeof(trigger_msg));
+    }
 }
 
 
@@ -223,5 +222,5 @@ void enter_broad_cast_mode(void)
 
 void broadcast_station(void)
 {
-    transmit_esp_now_data(BCAST_MAC_ADDRESS, (uint8_t[3]){0x01, 0x02, 0x03}, 3);
+    transmit_esp_now_data(BCAST_MAC_ADDRESS, (uint8_t[3]){0x00, 0x02, 0x03}, 3);
 }

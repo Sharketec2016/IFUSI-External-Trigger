@@ -1,14 +1,29 @@
 
+#include <stdint.h>
+#include "driver/uart.h"
+
 #include "ifusi_uart.h"
 #include "ifusi_commands.h"
+#include "ifusi_timer.h"
 
+#ifdef IFUSI_WIRELESS
+#include "ifusi_wireless.h"
+#endif
 
+#define UART_PORT            UART_NUM_0
+#define PATTERN_CHR_NUM     (1)
+#define UART_BUF_SIZE       (1024)
 
 
 static const char* TAG_UART = "ifusi_uart";
 QueueHandle_t uart0_queue;
 
 uint8_t* uart_buff = NULL;
+
+
+static void print_uart_help_menu(void);
+static void process_serial_line(const char* dtmp);
+
 
 void init_uart(void) {
     uart_config_t uart_config = {
@@ -33,6 +48,8 @@ void init_uart(void) {
     uart_pattern_queue_reset(UART_PORT, 20);
 
     uart_buff = (uint8_t*) malloc(UART_BUF_SIZE);
+
+    print_uart_help_menu();
 
 }
 
@@ -85,7 +102,108 @@ void uartFreeBuffer(void)
     }
 }
 
+static void print_current_blink_rate(void)
+{
+    char buf[128];
+    int len = snprintf(buf, sizeof(buf), 
+                        "\r\n\n--- IFUSI Settings ---\r\n"
+                        "Current Blink Rate: %u\r\n\n",
+                        blink_modulus);
+    if(len >= sizeof(buf))
+    {
+        len = sizeof(buf) - 1;
+    }
+    uart_write_bytes(UART_PORT, buf, len);
 
+}
+
+static void uart_print_error(void)
+{
+    const char* error_msg = "\r\n--- IFUSI UART ERROR ---\r\n"
+                            "Invalid command received. Please refer to the help menu.\r\n"
+                            "Type 'help' to see the available commands.\r\n"
+                            "------------------------\r\n\n";
+    uart_write_bytes(UART_PORT, error_msg, strlen(error_msg));
+}
+
+static void print_uart_help_menu(void) {
+    const char* help_msg = "\r\n--- IFUSI UART HELP MENU ---\r\n"
+                           "1. Enter a number (e.g., 50.5) to set the blink ON internal in ms (Upper limit is 1000 ms, lower limit is 1 ms).\r\n"
+                           "2. Type either on (ON) or off (OFF) to control the camera LED.\r\n"
+                           "3. Type 'trigger' to trigger the camera LED for 100 ms.\r\n"
+                           "4. Type 'curr_rate' to print the current blink rate\r\n"
+                           "5. Type 'help' to see this menu again.\r\n"
+                           "----------------------------\r\n\n";
+    uart_write_bytes(UART_PORT, help_msg, strlen(help_msg));
+}
+
+static void process_serial_line(const char* dtmp)
+{
+
+    if(dtmp == NULL || strlen(dtmp) == 0) {
+        #ifdef IFUSI_DEBUG
+        ESP_LOGE(TAG_UART_CMDS, "Received empty command");
+        #endif
+        uart_print_error();
+        return;
+    }
+
+    // Check for specific command "retry esp_now"
+    // Note: strstr is used to find the substring in case there are leading/trailing whitespaces or newlines
+    if(strstr(dtmp, "curr_rate") != NULL)
+    {
+        print_current_blink_rate();
+    }
+    else if (strstr(dtmp, "help") != NULL) 
+    {
+        print_uart_help_menu();
+    }
+    else if((strstr((char*)dtmp, "ON") != NULL) || (strstr((char*)dtmp, "on") != NULL) )
+    {
+        turn_trigger_on();
+    }
+    else if((strstr((char*)dtmp, "OFF") != NULL) || (strstr((char*)dtmp, "off") != NULL) )
+    {
+        turn_trigger_off();
+    }
+    else if(strstr((char*)dtmp, "trigger") != NULL)
+    {
+        #ifdef IFUSI_WIRELESS
+        if (wireless_role == WIRELESS_ROLE_TRIGGER)
+        {
+            trigger_cameras();
+        }
+        else if (wireless_role == WIRELESS_ROLE_COMPUTER)
+        {
+            transmit_trigger();
+        }
+        #else
+
+        trigger_cameras();
+        
+        #endif
+
+    }
+    else
+    {
+        // Extract float from message
+        char *endptr;
+        float val = strtof(dtmp, &endptr);
+
+        if (dtmp == endptr)
+        {
+            #ifdef IFUSI_DEBUG
+            ESP_LOGW(TAG_UART, "No numeric value found in message");
+            #endif
+        }
+        else
+        {
+            ESP_LOGI(TAG_UART, "Extracted float: %.2f", val);
+            change_blink_modulus((uint16_t)val);
+        }
+        
+    }
+}
 
 
 
