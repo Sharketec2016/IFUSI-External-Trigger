@@ -23,6 +23,18 @@ void uart_event_task(void *pvParameters);
 void debugLedTask(void* pvParameter);
 #endif
 
+#ifdef IFUSI_WIRELESS
+/**
+ * @brief Task to broadcast data over ESP-NOW.
+ *
+ * This task broadcasts data over ESP-NOW every 1000 ms, and is used to indicate that the RTOS is running.
+ *
+ * @param pvParameter
+ */
+void broadcastTask(void *pvParameters);
+
+
+#endif //IFUSI_WIRELESS
 
 
 #endif //LEDBLINK__IFUSI_APP_TASKS_H

@@ -10,5 +10,5 @@ void setTriggerPinHigh(void);
 void setTriggerPinLow(void);
 void setPhaseLedHigh(void);
 void setPhaseLedLow(void);
-
+int getWirelessRoleSelectPinLevel(void);
 #endif
