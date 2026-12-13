@@ -56,25 +56,79 @@ start on the rising edge.
      `trigger` (or an `on`/`off` pair) per frame.
 3. Start (arm) the acquisition on all four cameras, then send `trigger`.
 
-### Trigger distribution hardware
+---
 
-GPIO 26 doesn't drive the cameras directly. It feeds a Texas Instruments
-**SN74LV125AN**, a quad non-inverting buffer: four independent 1-bit buffers in one
-DIP-14 package.
+## Hardware
 
-- All four buffer inputs are tied to GPIO 26. Each buffer output drives the trigger
-  input of one camera.
-- Each camera gets its own driven copy of the trigger edge. The ESP32 pin only has
-  to drive the buffer inputs, not four cables and four camera inputs, so the edges
-  stay clean and simultaneous.
-- The buffer outputs run over **Dupont jumper wires to a BNC harness**, which
-  connects to the external trigger (EXT TRIG) input of each iXon Ultra 888.
-- The buffer is non-inverting, so the cameras see the same low → high → low pulse
-  that the ESP32 produces.
-- The ESP32, the buffer and the camera trigger inputs share a common ground.
+The schematic is a KiCad 10 project in
+[`KiCad/IFUSI_Trigger/`](KiCad/IFUSI_Trigger/) (title *IFUSI External Trigger*,
+rev 1.0). A PDF export, [`IFUSI_Trigger.pdf`](KiCad/IFUSI_Trigger/IFUSI_Trigger.pdf),
+lets you read it without KiCad. Only the schematic exists so far: the PCB file
+(`IFUSI_Trigger.kicad_pcb`) has no layout yet.
 
-> **Wiring details** for the quad buffer (supply voltage, output-enable pins, pinout
-> and harness) will be added later.
+The top sheet links three sub-sheets with one signal, `TRIG_IN` (GPIO 26), going into
+the buffer and four signals, `TRIG_OUT_1` to `TRIG_OUT_4`, going out to the cameras:
+
+```
+ESP32 Module ──TRIG_IN──▶ Quad Buffer ──TRIG_OUT_1..4──▶ iXon Cameras
+```
+
+### ESP32 Module (`esp32_module.kicad_sch`)
+
+The ESP32-WROOM-32 (U1) sits on a **uPesy ESP32 Wroom DevKit**. The DevKit already
+provides USB-C, the UART bridge and power, so the schematic shows only the extra
+connections IFUSI adds:
+
+| Net / part                | Connection                                                                       |
+|---------------------------|----------------------------------------------------------------------------------|
+| IO26 → `TRIG_IN`          | Camera trigger line to the buffer. **R1 10 kΩ pull-down** to GND holds it low while the ESP32 boots or resets, so the cameras can't be triggered by accident |
+| IO4 (`ROLE_TRIG_N`)       | Wireless role select: **JP1** (2-pin jumper, bridged by default) in series with **R2 0 Ω** to GND. Jumper fitted = TRIGGER board, jumper removed = COMPUTER board (internal pull-up) |
+| IO2 → D5 *Debug LED*      | Heartbeat LED (`Debug` build)                                                    |
+| IO27 → D6 *Phase LED*, R3 | **Not fitted** (marked DNP). It's only needed for the phase-LED camera synchronization checks in `PhaseDebug` |
+
+### Quad Buffer (`quad_buffer.kicad_sch`)
+
+U2 is a Texas Instruments **SN74LV125AN**: four non-inverting 1-bit buffers with
+3-state outputs in one DIP-14 package. (The schematic uses KiCad's 74LVC125 symbol,
+which has the same pinout.)
+
+- **Power:** VCC (pin 14) is connected to **+3V3** and GND to pin 7. With a 3.3 V supply,
+  the ESP32's 3.3 V output is a valid logic high, and the buffer outputs swing
+  0–3.3 V.
+- **Inputs:** `TRIG_IN` connects to all four inputs (1A pin 2, 2A pin 5, 3A pin 9,
+  4A pin 12).
+- **Output enables:** 1OE, 2OE, 3OE and 4OE (pins 1, 4, 10, 13) are active-low and are
+  **tied to GND**, so all four outputs are always on.
+- **Outputs:** each output (1Y pin 3, 2Y pin 6, 3Y pin 8, 4Y pin 11) goes through a
+  **10 kΩ series resistor** (R4–R7) to its `TRIG_OUT_n` net. A **Zener diode**
+  (D1–D4) from each `TRIG_OUT_n` to GND clamps voltage spikes coming back from the
+  cable or the camera.
+
+| Channel | Buffer pins (A → Y) | Series R | Zener | Net          |
+|---------|---------------------|----------|-------|--------------|
+| 1       | 2 → 3               | R4 10 kΩ | D1    | `TRIG_OUT_1` |
+| 2       | 5 → 6               | R5 10 kΩ | D2    | `TRIG_OUT_2` |
+| 3       | 9 → 8               | R6 10 kΩ | D3    | `TRIG_OUT_3` |
+| 4       | 12 → 11             | R7 10 kΩ | D4    | `TRIG_OUT_4` |
+
+The buffer is non-inverting, so the cameras see the same low → high → low pulse
+that the ESP32 produces. Because each camera has its own buffer channel, the ESP32
+pin drives only the buffer inputs, not four cables and four camera inputs. That keeps
+the four edges clean and simultaneous.
+
+### iXon Cameras (`cameras.kicad_sch`)
+
+Each `TRIG_OUT_n` goes to a 2-pin **Dupont-to-female-BNC** connector (J1–J4): pin 1 is
+the trigger signal and pin 2 is GND. The BNC harness then runs to the external
+trigger (EXT TRIG) input of each iXon Ultra 888. All grounds (ESP32, buffer and BNC
+shields) are common.
+
+| Connector | Signal       | Camera |
+|-----------|--------------|--------|
+| J1        | `TRIG_OUT_1` | iXon 1 |
+| J2        | `TRIG_OUT_2` | iXon 2 |
+| J3        | `TRIG_OUT_3` | iXon 3 |
+| J4        | `TRIG_OUT_4` | iXon 4 |
 
 ---
 
@@ -84,9 +138,9 @@ Defined in [`lib/IFUSI_GPIO/ifusi_gpio.c`](lib/IFUSI_GPIO/ifusi_gpio.c).
 
 | Signal               | GPIO | Direction        | Built in            | Purpose                                     |
 |----------------------|------|------------------|---------------------|---------------------------------------------|
-| `CAMERA_TRIGGER_PIN` | 26   | Output           | all builds          | Trigger line into the SN74LV125AN buffer    |
-| `ROLE_SELECT_PIN`    | 4    | Input, pull-up   | `IFUSI_WIRELESS`    | Picks the wireless role (see below)         |
-| `PHASE_LED_PIN`      | 27   | Output           | `IFUSI_PHASE_DEBUG` | Timing reference LED                        |
+| `CAMERA_TRIGGER_PIN` | 26   | Output           | all builds          | `TRIG_IN` into the SN74LV125AN buffer (10 kΩ pull-down) |
+| `ROLE_SELECT_PIN`    | 4    | Input, pull-up   | `IFUSI_WIRELESS`    | Wireless role select via JP1 (see below)    |
+| `PHASE_LED_PIN`      | 27   | Output           | `IFUSI_PHASE_DEBUG` | Timing reference LED (not fitted on rev 1.0) |
 | `DEBUG_LED_PIN`      | 2    | Output           | `IFUSI_DEBUG`       | On-board heartbeat LED (blinks once per second) |
 
 ---
@@ -152,8 +206,8 @@ role:
 
 | GPIO 4 at boot                   | Role         | Connect it to                                   |
 |----------------------------------|--------------|-------------------------------------------------|
-| Left open (internal pull-up)     | **COMPUTER** | The host PC over USB. You type commands here    |
-| Tied to GND                      | **TRIGGER**  | The SN74LV125AN buffer and the cameras (GPIO 26 and GND) |
+| Open: JP1 removed (internal pull-up) | **COMPUTER** | The host PC over USB. You type commands here    |
+| GND: JP1 fitted                  | **TRIGGER**  | The SN74LV125AN buffer and the cameras (GPIO 26 and GND) |
 
 How the boards pair (no MAC addresses need to be set up):
 
@@ -180,6 +234,9 @@ toggles GPIO 27 every `blink_modulus` ms (default 500). That gives a full blink 
 of `2 × blink_modulus` ms, so 1 Hz by default. Pointing the cameras at this LED puts a
 known timing reference in the frames. Change the interval live by typing a number.
 
+On the rev 1.0 hardware the phase LED (D6, R3) is not fitted. Add it on GPIO 27 before
+using this build.
+
 ---
 
 ## Firmware structure
@@ -196,6 +253,8 @@ lib/
   IFUSI_TIMER/          1 kHz timer for the phase LED
   IFUSI_WIRELESS/       ESP-NOW setup, role selection, pairing, trigger forwarding
   IFUSI_ERROR/          Shared logging / error includes
+
+KiCad/IFUSI_Trigger/    Hardware schematic (KiCad project + PDF export)
 ```
 
 ### RTOS tasks
@@ -222,8 +281,9 @@ times are only accurate to about 10 ms.
 
 1. Install [PlatformIO](https://platformio.org/install) (CLI or VS Code extension).
 2. Flash the `Release` build: `pio run -e Release -t upload`.
-3. Wire GPIO 26 and GND to the SN74LV125AN buffer, and the four buffer outputs
-   through the BNC harness to the four cameras' external trigger inputs.
+3. Build the trigger hardware from the [schematic](KiCad/IFUSI_Trigger/IFUSI_Trigger.pdf):
+   GPIO 26 (with its 10 kΩ pull-down) into the SN74LV125AN, then the four buffer
+   outputs through J1–J4 and the BNC harness to the cameras' external trigger inputs.
 4. Open the serial console (`pio device monitor -b 115200`) and check that the help
    menu appears.
 5. In Andor Solis or SDK, set up the kinetic series on all four cameras with
