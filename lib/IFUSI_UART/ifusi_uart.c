@@ -5,7 +5,7 @@
 #include "ifusi_uart.h"
 #include "ifusi_commands.h"
 #include "ifusi_timer.h"
-
+#include "ifusi_tasks.h"
 #ifdef IFUSI_WIRELESS
 #include "ifusi_wireless.h"
 #endif
@@ -171,7 +171,7 @@ static void process_serial_line(const char* dtmp)
         #ifdef IFUSI_WIRELESS
         if (wireless_role == WIRELESS_ROLE_TRIGGER)
         {
-            trigger_cameras();
+            request_camera_trigger();
         }
         else if (wireless_role == WIRELESS_ROLE_COMPUTER)
         {
@@ -179,7 +179,7 @@ static void process_serial_line(const char* dtmp)
         }
         #else
 
-        trigger_cameras();
+        request_camera_trigger();
         
         #endif
 

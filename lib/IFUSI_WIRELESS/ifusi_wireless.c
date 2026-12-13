@@ -9,6 +9,7 @@
 #include "ifusi_timer.h"
 #include "ifusi_gpio.h"
 #include "ifusi_commands.h"
+#include "ifusi_tasks.h"
 
 static const char* wireless_tag = "ifusi_wireless";
 
@@ -93,8 +94,16 @@ static void on_data_sent(const esp_now_send_info_t *mac_addr, esp_now_send_statu
 // Callback when data is RECEIVED
 static void on_data_recv(const esp_now_recv_info_t *recv_info, const uint8_t *data, int len) {
     data_packet_t received_data;
-    memcpy(&received_data.data, data, len);
-    received_data.size = len;
+    if (len <= sizeof(received_data.data))
+    {
+        memcpy(&received_data.data, data, len);
+        received_data.size = len;
+    }
+    else
+    {
+        ESP_LOGE(wireless_tag, "Received more data than can fit in buffer. Did NOT copy into local buffer, and missed msg");
+    }
+
 
 
     ESP_LOGI(wireless_tag, "Received data: %.*s from " MACSTR, (int)received_data.size, (const char*)received_data.data, MAC2STR(recv_info->src_addr));
@@ -140,7 +149,7 @@ static void parse_received_msg(const data_packet_t received_data)
 
     if (opcode == TRIGGER_OPCODE)
     {
-        trigger_cameras();
+        request_camera_trigger();
     }
 }
 

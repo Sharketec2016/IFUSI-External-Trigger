@@ -7,7 +7,7 @@
 #include "ifusi_gpio.h"
 #include "ifusi_uart.h"
 #include "ifusi_timer.h"
-#include "app_tasks.h"
+#include "ifusi_tasks.h"
 
 #ifdef IFUSI_WIRELESS
 #include "ifusi_wireless.h"

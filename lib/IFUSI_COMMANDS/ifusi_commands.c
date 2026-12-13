@@ -13,6 +13,7 @@
 
 static const char* TAG_CMDS = "ifusi_commands";
 
+bool trigger_cameras = false;
 
 
 void change_blink_modulus(uint16_t val)
@@ -27,15 +28,6 @@ void turn_trigger_on(void)
 
 void turn_trigger_off(void)
 {
-    setTriggerPinLow();
-}
-
-void trigger_cameras(void)
-{
-    setTriggerPinLow();
-    vTaskDelay(pdMS_TO_TICKS(100));
-    setTriggerPinHigh();
-    vTaskDelay(pdMS_TO_TICKS(100));
     setTriggerPinLow();
 }
 
