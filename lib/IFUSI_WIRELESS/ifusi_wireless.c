@@ -9,6 +9,7 @@
 #include "ifusi_timer.h"
 #include "ifusi_gpio.h"
 #include "ifusi_commands.h"
+#include "ifusi_tasks.h"
 
 static const char* wireless_tag = "ifusi_wireless";
 
@@ -22,9 +23,9 @@ typedef struct {
 
 
 
-wireless_role_t wireless_role = WIRELESS_ROL_UNEFINED;
+volatile wireless_role_t wireless_role = WIRELESS_ROLE_UNEFINED;
 static const uint8_t BCAST_MAC_ADDRESS[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
-wireless_state_t wireless_state = WIRELESS_STATE_UNDEFINED;
+volatile wireless_state_t wireless_state = WIRELESS_STATE_UNDEFINED;
 
 
 //Function Declarations
@@ -43,7 +44,7 @@ void ifusi_wireless_init(void)
     wifi_init();
     init_esp_now();
 
-    if (wireless_role == WIRELESS_ROL_UNEFINED) {
+    if (wireless_role == WIRELESS_ROLE_UNEFINED) {
         ESP_LOGW(wireless_tag, "Wireless role is undefined. Please check the ROLE_SELECT_PIN configuration and restart the device.");
     } else {
         ESP_LOGI(wireless_tag, "Wireless role set to: %s", wireless_role == WIRELESS_ROLE_COMPUTER ? "COMPUTER" : "TRIGGER");
@@ -93,8 +94,17 @@ static void on_data_sent(const esp_now_send_info_t *mac_addr, esp_now_send_statu
 // Callback when data is RECEIVED
 static void on_data_recv(const esp_now_recv_info_t *recv_info, const uint8_t *data, int len) {
     data_packet_t received_data;
-    memcpy(&received_data.data, data, len);
-    received_data.size = len;
+    if ( (len <= sizeof(received_data.data)) || (len <= 0) )
+    {
+        memcpy(&received_data.data, data, len);
+        received_data.size = len;
+    }
+    else
+    {
+        ESP_LOGE(wireless_tag, "Received more data than can fit in buffer. Did NOT copy into local buffer, and missed msg");
+        return;
+    }
+
 
 
     ESP_LOGI(wireless_tag, "Received data: %.*s from " MACSTR, (int)received_data.size, (const char*)received_data.data, MAC2STR(recv_info->src_addr));
@@ -140,7 +150,7 @@ static void parse_received_msg(const data_packet_t received_data)
 
     if (opcode == TRIGGER_OPCODE)
     {
-        trigger_cameras();
+        request_camera_trigger();
     }
 }
 
@@ -188,7 +198,7 @@ static void transmit_esp_now_data(const uint8_t *peer_addr, const uint8_t *data,
 
     if (!data || len == 0 || len > sizeof(tx_packet.data))
     {
-        ESP_LOGE(wireless_tag, "Either data is null, or the length passed is 0 or larger than 256: Len %d", len);
+        ESP_LOGE(wireless_tag, "Either data is null, or the length passed is 0 or larger than 256: Len %d", (uint16_t)len);
         return;
     }
  
