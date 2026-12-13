@@ -1,228 +1,231 @@
 # IFUSI-External-Trigger
 
 ESP32 firmware for the **external trigger module** of the IFUSI instrument (SCSU
-Astro Lab). The module sends one shared hardware trigger signal to **four Andor iXon
-Ultra 888 EMCCD cameras** at once, so all four start their **kinetic series**
-acquisition at the same moment.
+Astro Lab). The module sends one hardware trigger pulse to **four Andor iXon Ultra
+888 EMCCD cameras** at the same time, so all four start their **kinetic series**
+acquisition together.
 
-A host PC controls the module over a USB serial (UART) console. A `trigger` command
-sends a single TTL-style pulse on one GPIO line. That line is fanned out to the
-external trigger input of every camera, so the four detectors start in lockstep. You
-don't have to arm and start each camera separately in software.
+The main program that controls the cameras for the IFUSI experiment is
+[**IFUSI-Camera-Control**](https://github.com/Sharketec2016/IFUSI-Camera-Control).
+This repository holds only the trigger module firmware, which makes sure all four
+cameras start at the same instant.
 
-The firmware is built with [PlatformIO](https://platformio.org/) on Espressif's
-ESP-IDF (`framework = espidf`), targeting the `upesy_wroom` ESP32 board.
+You control the module from a host PC over a USB serial console. Typing `trigger`
+makes the ESP32 pulse a single GPIO line. An **SN74LV125AN quad buffer** splits that
+line into four separate trigger signals, one per camera, so the four detectors start
+in lockstep.
 
----
+The module can run in two ways:
 
-## How it fits into the acquisition
+- **Wired (single board):** the ESP32 is connected to the PC by USB and drives the
+  buffer directly.
+- **Wireless (two boards):** a *computer* board on the PC's USB port forwards the
+  `trigger` command over ESP-NOW to a *trigger* board next to the cameras. Only the
+  trigger board is wired to the cameras.
 
-```
- Host PC ──USB/UART (115200 8N1)──▶ ESP32 trigger module
-                                        │
-                                   GPIO 26 (CAMERA_TRIGGER_PIN)
-                                        │
-                 ┌──────────────┬───────┴──────┬──────────────┐
-                 ▼              ▼              ▼              ▼
-           iXon Ultra 888  iXon Ultra 888  iXon Ultra 888  iXon Ultra 888
-             EXT TRIG        EXT TRIG        EXT TRIG        EXT TRIG
-```
-
-Typical sequence:
-
-1. In Andor Solis / SDK, set up each of the four cameras for a **Kinetic Series**
-   acquisition (exposure, kinetic cycle time, number of frames, EM gain, and so on)
-   and set the trigger mode to an **external** mode.
-   - **External Start**: the first rising edge starts the whole kinetic series, and
-     the camera's internal kinetic cycle timing sets the rest of the frames. One
-     `trigger` command then captures the full series on all four cameras. This is
-     the intended use of this module.
-   - **External**: each rising edge acquires one frame of the series. You need one
-     pulse per frame, so you would send `trigger` (or toggle `on`/`off`) once per
-     frame.
-2. Start (arm) the acquisition on all four cameras. They wait for the trigger.
-3. Send `trigger` over the serial console. The module drives GPIO 26
-   **low → high → low** (100 ms low, 100 ms high, then back low). The rising edge
-   triggers every camera at the same time.
-
-### Electrical notes
-
-- The trigger output is a **3.3 V ESP32 GPIO**, push-pull, with internal pull-up and
-  pull-down disabled. Check that a 3.3 V high level meets the iXon's TTL external
-  trigger input threshold in your setup.
-- One GPIO is driving four camera inputs plus the cable capacitance. If the cameras'
-  trigger inputs are low-impedance (for example 50 Ω terminated), or the cable runs
-  are long, put a **line driver / fan-out buffer** between GPIO 26 and the four SMA
-  or BNC trigger cables. That keeps edges sharp and avoids overloading the pin.
-- Keep the four trigger cables about the same length so the trigger edge reaches
-  every camera with the same delay.
-- Tie the ESP32 ground to the camera trigger ground.
+Built with [PlatformIO](https://platformio.org/) on ESP-IDF (`framework = espidf`)
+for the `upesy_wroom` ESP32 board.
 
 ---
 
-## Hardware / pin mapping
+## How it works
 
-Pins are defined in [`lib/IFUSI_GPIO/ifusi_gpio.c`](lib/IFUSI_GPIO/ifusi_gpio.c).
+```
+Wired:
+                                             SN74LV125AN
+  Host PC ──USB serial──▶ ESP32 ──GPIO 26──▶ ┌─────────┐ ──1Y──▶ BNC ──▶ iXon #1  EXT TRIG
+                                             │  quad   │ ──2Y──▶ BNC ──▶ iXon #2  EXT TRIG
+                                             │ buffer  │ ──3Y──▶ BNC ──▶ iXon #3  EXT TRIG
+                                             └─────────┘ ──4Y──▶ BNC ──▶ iXon #4  EXT TRIG
 
-| Signal               | GPIO          | Built in            | Purpose                                                    |
-|----------------------|---------------|---------------------|------------------------------------------------------------|
-| `CAMERA_TRIGGER_PIN` | `GPIO_NUM_26` | all builds          | Shared external trigger line to the four iXon cameras      |
-| `PHASE_LED_PIN`      | `GPIO_NUM_27` | `IFUSI_PHASE_DEBUG` | Periodic reference LED for timing/phase checks             |
-| `DEBUG_LED_PIN`      | `GPIO_NUM_2`  | `IFUSI_DEBUG`       | On-board LED heartbeat (shows FreeRTOS is running)         |
+Wireless:
+  Host PC ──USB serial──▶ ESP32 (COMPUTER) ~~ESP-NOW~~▶ ESP32 (TRIGGER) ──GPIO 26──▶ SN74LV125AN ──▶ 4 × iXon EXT TRIG
+```
 
-All pins are plain outputs: no pull-ups or pull-downs, no interrupts.
+A trigger is one pulse on GPIO 26: **low 100 ms → high 100 ms → low**. The cameras
+start on the rising edge.
+
+### Camera setup (Andor Solis / SDK)
+
+1. Set up each camera for a **Kinetic Series** acquisition: exposure, kinetic cycle
+   time, number of frames, EM gain, and so on.
+2. Set the trigger mode to **External Start**. The first rising edge starts the
+   whole series, and each camera's own kinetic cycle time spaces out the remaining
+   frames. One `trigger` command then captures the full series on all four cameras.
+   - In **External** mode, each rising edge takes only one frame. You would need one
+     `trigger` (or an `on`/`off` pair) per frame.
+3. Start (arm) the acquisition on all four cameras, then send `trigger`.
+
+### Trigger distribution hardware
+
+GPIO 26 doesn't drive the cameras directly. It feeds a Texas Instruments
+**SN74LV125AN**, a quad non-inverting buffer: four independent 1-bit buffers in one
+DIP-14 package.
+
+- All four buffer inputs are tied to GPIO 26. Each buffer output drives the trigger
+  input of one camera.
+- Each camera gets its own driven copy of the trigger edge. The ESP32 pin only has
+  to drive the buffer inputs, not four cables and four camera inputs, so the edges
+  stay clean and simultaneous.
+- The buffer outputs run over **Dupont jumper wires to a BNC harness**, which
+  connects to the external trigger (EXT TRIG) input of each iXon Ultra 888.
+- The buffer is non-inverting, so the cameras see the same low → high → low pulse
+  that the ESP32 produces.
+- The ESP32, the buffer and the camera trigger inputs share a common ground.
+
+> **Wiring details** for the quad buffer (supply voltage, output-enable pins, pinout
+> and harness) will be added later.
 
 ---
 
-## Serial control interface
+## Pin mapping
 
-- Port: `UART_NUM_0` (the same USB serial port used for flashing)
-- **115200 baud, 8 data bits, no parity, 1 stop bit, no flow control**
-- Each command ends with a carriage return (`\r`, the Enter key in most terminals).
-  The firmware uses ESP-IDF UART pattern detection on `\r` to find complete lines,
-  so a trailing `\n` (as in CRLF) does no harm.
+Defined in [`lib/IFUSI_GPIO/ifusi_gpio.c`](lib/IFUSI_GPIO/ifusi_gpio.c).
 
-The help menu prints automatically at boot.
-
-| Command                  | Effect                                                                                     |
-|--------------------------|--------------------------------------------------------------------------------------------|
-| `trigger`                | Sends one trigger pulse to all cameras: low (100 ms) → high (100 ms) → low                 |
-| `on` / `ON`              | Drives the trigger line **high** and holds it there                                        |
-| `off` / `OFF`            | Drives the trigger line **low** and holds it there                                         |
-| `<number>` (e.g. `250`)  | Sets the phase-LED toggle interval (`blink_modulus`) in ms (only used in `PhaseDebug` builds) |
-| `curr_rate`              | Prints the current `blink_modulus` value                                                   |
-| `help`                   | Prints the help menu                                                                       |
-
-How commands are parsed (in
-[`lib/IFUSI_UART/ifusi_commands.c`](lib/IFUSI_UART/ifusi_commands.c),
-`process_serial_line()`):
-
-- Matching is by **substring** (`strstr`), checked in this order: `retry esp_now`,
-  `curr_rate`, `help`, `ON`/`on`, `OFF`/`off`, `trigger`. Anything else goes to the
-  numeric parser. Because of this, any line that *contains* `on` (for example
-  `button`) counts as the `on` command. Send short, exact commands.
-- In the numeric parser, the value is read with `strtof` and then truncated to a
-  `uint16_t`, so `50.5` becomes `50`. Range is not checked. The help menu says
-  1–1000 ms, but the code does not enforce it. A value of `0` stops the phase LED.
-- `on` / `off` are useful for checking continuity of the trigger wiring, or for
-  sending manual edges when the cameras are in the per-frame **External** trigger
-  mode.
-
-Example session:
-
-```
-help
-trigger          <- all four cameras start their kinetic series
-```
+| Signal               | GPIO | Direction        | Built in            | Purpose                                     |
+|----------------------|------|------------------|---------------------|---------------------------------------------|
+| `CAMERA_TRIGGER_PIN` | 26   | Output           | all builds          | Trigger line into the SN74LV125AN buffer    |
+| `ROLE_SELECT_PIN`    | 4    | Input, pull-up   | `IFUSI_WIRELESS`    | Picks the wireless role (see below)         |
+| `PHASE_LED_PIN`      | 27   | Output           | `IFUSI_PHASE_DEBUG` | Timing reference LED                        |
+| `DEBUG_LED_PIN`      | 2    | Output           | `IFUSI_DEBUG`       | On-board heartbeat LED (blinks once per second) |
 
 ---
 
-## Build configurations
+## Serial commands
 
-Defined in [`platformio.ini`](platformio.ini). Compile-time macros choose which
-features are built in. The `IFUSI_WIRELESS` library is excluded (`lib_ignore`) from
-the normal builds, so you have to pick a wireless environment on purpose.
+The console runs on the USB serial port (`UART_NUM_0`) at **115200 baud, 8N1**.
+End each command with Enter (carriage return, `\r`). The help menu prints at boot.
 
-| Environment          | `build_type` | Macro                 | What you get                                                        |
-|----------------------|--------------|-----------------------|---------------------------------------------------------------------|
-| `Debug` *(default)*  | debug        | `IFUSI_DEBUG`         | Trigger control + verbose logs + on-board heartbeat LED (GPIO 2)    |
-| `PhaseDebug`         | debug        | `IFUSI_PHASE_DEBUG`   | Trigger control + 1 kHz timer driving the phase reference LED (GPIO 27) |
-| `Release`            | release      | *(none)*              | Trigger control only (the configuration for normal lab use)         |
-| `WirelessRelease`    | release      | `IFUSI_WIRELESS`      | Trigger control + legacy ESP-NOW module (see below)                 |
-| `WirelessDebug`      | debug        | `IFUSI_WIRELESS`      | Same as above, debug build                                          |
+| Command               | Effect                                                                 |
+|-----------------------|------------------------------------------------------------------------|
+| `trigger`             | Sends one trigger pulse. On a wireless COMPUTER board, it sends the trigger to the TRIGGER board instead |
+| `on` / `ON`           | Holds the trigger line high                                            |
+| `off` / `OFF`         | Holds the trigger line low                                             |
+| `<number>`, e.g. `250`| Sets the phase LED interval in ms (only has an effect in `PhaseDebug`) |
+| `curr_rate`           | Prints the current phase LED interval                                  |
+| `help`                | Shows the help menu                                                    |
 
-Matching ESP-IDF configs are kept as `sdkconfig.<Environment>` files.
+Things to know about the parser:
 
-### Build, flash, monitor
+- **Commands match on substrings.** They are checked in this order: `curr_rate`,
+  `help`, `on`, `off`, `trigger`, then number. So any line that *contains* `on` (for
+  example `button`) counts as `on`. Send the commands exactly as written.
+- `on`, `off` and numbers always act on the board you typed them into. In wireless
+  mode they are **not** forwarded to the TRIGGER board.
+- Numbers are cut down to whole numbers (`50.5` becomes `50`) and are not range
+  checked. `0` stops the phase LED.
+
+---
+
+## Build environments
+
+Defined in [`platformio.ini`](platformio.ini). Each environment has a matching
+`sdkconfig.<Environment>` file.
+
+| Environment         | Flags               | Use                                                          |
+|---------------------|---------------------|--------------------------------------------------------------|
+| `Release`           | none                | **Normal lab use**, wired, trigger control only              |
+| `Debug` *(default)* | `IFUSI_DEBUG`       | Wired, plus extra logging and the heartbeat LED              |
+| `PhaseDebug`        | `IFUSI_PHASE_DEBUG` | Wired, plus the phase reference LED                          |
+| `WirelessRelease`   | `IFUSI_WIRELESS`    | Wireless COMPUTER/TRIGGER pair                               |
+| `WirelessDebug`     | `IFUSI_WIRELESS`    | Same, debug build with the exception decoder in the monitor  |
+
+The wired environments exclude the `IFUSI_WIRELESS` library (`lib_ignore`), so the
+radio is never built into them.
 
 ```sh
-pio run -e Release                 # build
-pio run -e Release -t upload       # flash
-pio device monitor -b 115200       # open the serial console
+pio run -e Release              # build
+pio run -e Release -t upload    # flash
+pio device monitor -b 115200    # serial console
 ```
 
-`upload_port` and `monitor_port` in `platformio.ini` are set to `/dev/ttyUSB*`
-(Linux). On Windows, change them to your COM port (for example `COM3`), or pass
-`--upload-port` / `--port` on the command line.
+`upload_port` / `monitor_port` are commented out, so PlatformIO auto-detects the
+board. Uncomment and set them (for example `COM3` or `/dev/ttyUSB0`) if more than one
+board is connected.
+
+---
+
+## Wireless mode (`WirelessRelease` / `WirelessDebug`)
+
+Flash the **same** firmware to both boards. **GPIO 4 at boot** decides each board's
+role:
+
+| GPIO 4 at boot                   | Role         | Connect it to                                   |
+|----------------------------------|--------------|-------------------------------------------------|
+| Left open (internal pull-up)     | **COMPUTER** | The host PC over USB. You type commands here    |
+| Tied to GND                      | **TRIGGER**  | The SN74LV125AN buffer and the cameras (GPIO 26 and GND) |
+
+How the boards pair (no MAC addresses need to be set up):
+
+1. The COMPUTER board broadcasts a short ESP-NOW message once per second.
+2. The TRIGGER board adds the sender as a peer and sends the message back.
+3. The COMPUTER board adds the TRIGGER board as its peer and stops broadcasting.
+
+After pairing, typing `trigger` on the COMPUTER board sends a trigger message
+(opcode `0x10`) to the TRIGGER board, which fires the camera pulse. The TRIGGER board
+replies with an echo of each message it receives. The send result (`Success` /
+`Fail`) is printed in the COMPUTER board's log.
+
+Power-up order doesn't matter, because the COMPUTER board keeps broadcasting until a
+TRIGGER board answers. The radio link adds a few milliseconds of delay before the
+pulse. It doesn't affect how well the four cameras are synchronized with each other,
+because they all share the one wire from the TRIGGER board.
 
 ---
 
 ## Phase reference LED (`PhaseDebug`)
 
-[`lib/IFUSI_TIMER/ifusi_timer.c`](lib/IFUSI_TIMER/ifusi_timer.c) starts a periodic
-`esp_timer` with a 1 ms period (1 kHz). The callback runs in IRAM and counts ticks.
-Every `blink_modulus` ticks (default **500**), it toggles `PHASE_LED_PIN`. The LED
-therefore changes state every `blink_modulus` ms, for a full on+off period of
-`2 × blink_modulus` ms (1 Hz by default).
-
-Point the cameras at this LED to get a known timing reference in the captured
-frames, for example to check frame timing or the phase alignment between the four
-cameras. You can change the interval at any time by sending a number over the
-serial console. The new value takes effect from the next timer tick.
+A 1 kHz `esp_timer` ([`lib/IFUSI_TIMER/ifusi_timer.c`](lib/IFUSI_TIMER/ifusi_timer.c))
+toggles GPIO 27 every `blink_modulus` ms (default 500). That gives a full blink period
+of `2 × blink_modulus` ms, so 1 Hz by default. Pointing the cameras at this LED puts a
+known timing reference in the frames. Change the interval live by typing a number.
 
 ---
 
-## Wireless module (`IFUSI_WIRELESS`, legacy)
-
-[`lib/IFUSI_WIRELESS/`](lib/IFUSI_WIRELESS/) has an older ESP-NOW peer-to-peer link
-between two ESP32 boards. It is **not part of normal builds** and is kept only as a
-starting point. It needs work before anyone relies on it.
-
-What it currently does:
-
-- At boot, it initializes NVS, Wi-Fi (station mode) and ESP-NOW. It then compares the
-  board's own MAC address against two hardcoded addresses, `COMPUTER_ESP32` and
-  `CAMERA_LED_BLINK_ESP32`, and registers the other board as its unencrypted peer.
-  Update these addresses to match your boards.
-- When it receives a 2-byte `data_packet_t { uint16_t period }`, it logs the value.
-  If the build also defines `IFUSI_PHASE_DEBUG`, it writes the value into
-  `blink_modulus`. No current environment defines both macros.
-- `retry esp_now` re-runs peer registration (useful if the peer powered up later).
-
-Limitations: the transmit function (`transmit_esp_now_data`) exists, but nothing
-calls it, so no data is sent today.
-
----
-
-## Source layout
+## Firmware structure
 
 ```
-src/
-  main.c               setup(): GPIO, optional timer / wireless, UART, help menu;
-                       app_main(): starts the FreeRTOS tasks
-  app_tasks.c/.h       uart_event_task (serial command loop), debugLedTask (IFUSI_DEBUG)
-include/
-  main.h               Top-level includes, chosen by build macros
+src/main.c              setup(): GPIO → (phase timer) → (wireless) → UART → RTOS tasks
+include/main.h          Top-level includes
 
 lib/
-  IFUSI_GPIO/          Pin definitions and helpers (trigger high/low, phase LED, debug LED)
-  IFUSI_UART/
-    ifusi_uart.c/.h    UART driver setup, '\r' pattern detection, line reader
-    ifusi_commands.c/.h Command dispatch, trigger pulse, help/error text
-  IFUSI_TIMER/         1 kHz esp_timer for the phase reference LED
-  IFUSI_WIRELESS/      Legacy ESP-NOW peer link (opt-in builds only)
-  IFUSI_ERROR/         Shared logging/error includes (esp_log.h, esp_err.h)
-
-platformio.ini         Build environments
-sdkconfig.*            Per-environment ESP-IDF configuration
+  IFUSI_TASKS/          All FreeRTOS tasks, and request_camera_trigger()
+  IFUSI_UART/           UART driver, line reader ('\r' pattern detection), command parser, help text
+  IFUSI_COMMANDS/       Trigger on/off and phase-interval setters
+  IFUSI_GPIO/           Pin definitions and pin helpers
+  IFUSI_TIMER/          1 kHz timer for the phase LED
+  IFUSI_WIRELESS/       ESP-NOW setup, role selection, pairing, trigger forwarding
+  IFUSI_ERROR/          Shared logging / error includes
 ```
 
-At runtime, `uart_event_task` blocks on the UART event queue and handles one command
-per received line. `debugLedTask` toggles the on-board LED once per second in
-`Debug` builds. `app_main()` otherwise just idles.
+### RTOS tasks
+
+| Task                  | Priority | Built in          | Job                                                    |
+|-----------------------|----------|-------------------|--------------------------------------------------------|
+| `Camera Trigger Task` | idle + 3 | all               | Waits for a request, then sends the 100 ms / 100 ms pulse |
+| `UART TASK`           | idle + 2 | all               | Reads serial lines and runs commands                   |
+| `Broadcast Task`      | idle + 1 | wireless COMPUTER | Broadcasts once per second until paired, then exits    |
+| `Debug LED`           | idle + 1 | `IFUSI_DEBUG`     | Heartbeat LED                                          |
+
+Anything can start a pulse by calling `request_camera_trigger()`, whether it's the
+UART command or a received ESP-NOW message. That call just sends a FreeRTOS task
+notification to the trigger task, so neither the UART task nor the Wi-Fi callback
+waits for the pulse to finish. A request that arrives **while a pulse is already
+running is ignored**, so a burst of commands can't fire the cameras twice.
+
+FreeRTOS runs at 100 Hz here (`CONFIG_FREERTOS_HZ=100`), so the 100 ms low and high
+times are only accurate to about 10 ms.
 
 ---
 
-## Getting started
+## Quick start (wired)
 
-1. Install [PlatformIO](https://platformio.org/install) (CLI or the VS Code extension).
-2. Connect the ESP32 over USB. Set `upload_port` / `monitor_port` if you are not on
-   Linux.
-3. Flash the `Release` build: `pio run -e Release -t upload`.
-4. Wire GPIO 26 (through a buffer if needed) and GND to the external trigger inputs
-   of the four iXon Ultra 888 cameras.
-5. Open a serial terminal at 115200 8N1 (`pio device monitor -b 115200`, PuTTY,
-   minicom, …) and check that the help menu appears.
-6. In Andor Solis or SDK, set up the kinetic series on all four cameras with
-   **External Start** triggering and arm them.
-7. Send `trigger`. All four cameras start acquiring together.
+1. Install [PlatformIO](https://platformio.org/install) (CLI or VS Code extension).
+2. Flash the `Release` build: `pio run -e Release -t upload`.
+3. Wire GPIO 26 and GND to the SN74LV125AN buffer, and the four buffer outputs
+   through the BNC harness to the four cameras' external trigger inputs.
+4. Open the serial console (`pio device monitor -b 115200`) and check that the help
+   menu appears.
+5. In Andor Solis or SDK, set up the kinetic series on all four cameras with
+   **External Start** triggering, and arm them.
+6. Type `trigger`. All four cameras start their kinetic series together.
