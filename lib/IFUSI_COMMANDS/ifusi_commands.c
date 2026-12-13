@@ -10,12 +10,6 @@
 #include "ifusi_wireless.h"
 #endif
 
-
-static const char* TAG_CMDS = "ifusi_commands";
-
-bool trigger_cameras = false;
-
-
 void change_blink_modulus(uint16_t val)
 {
     blink_modulus = val; 

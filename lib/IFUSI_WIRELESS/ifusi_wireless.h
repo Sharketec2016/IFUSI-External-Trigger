@@ -10,15 +10,14 @@ typedef enum {
 } wireless_state_t;
 
 typedef enum {
-    WIRELESS_ROL_UNEFINED = -1, /**< The device's role is undefined */
+    WIRELESS_ROLE_UNEFINED = -1, /**< The device's role is undefined */
     WIRELESS_ROLE_COMPUTER = 0, /**< The device is acting as the computer */
     WIRELESS_ROLE_TRIGGER = 1, /**< The device is acting as the trigger */
 } wireless_role_t;
 
-extern wireless_state_t wireless_state;
-extern wireless_role_t wireless_role;
+extern volatile wireless_state_t wireless_state;
+extern volatile wireless_role_t wireless_role;
 
-void register_proper_macaddress(void);
 void ifusi_wireless_init(void);
 void broadcast_station(void);
 void transmit_trigger(void);

@@ -15,10 +15,9 @@ static const char* TAG_RTOS_TASKS = "ifusi_rtos_tasks";
 static TaskHandle_t trigger_task_handle = NULL;
 
 
-void uart_event_task(void *pvParameters);
-void init_trigger_cameras_task(void);
-void init_uart_task(void);
-void request_camera_trigger(void);
+static void uart_event_task(void *pvParameters);
+static void init_trigger_cameras_task(void);
+static void init_uart_task(void);
 
 #ifdef IFUSI_DEBUG
 /**
@@ -28,8 +27,8 @@ void request_camera_trigger(void);
  *
  * @param pvParameter
  */
-void debugLedTask(void* pvParameter);
-void init_debugLedTask(void);
+static void debugLedTask(void* pvParameter);
+static void init_debugLedTask(void);
 #endif
 
 #ifdef IFUSI_WIRELESS
@@ -40,8 +39,8 @@ void init_debugLedTask(void);
  *
  * @param pvParameter
  */
-void broadcastTask(void *pvParameters);
-void init_debugLedTask(void);
+static void broadcastTask(void *pvParameters);
+static void init_broadcastTask(void);
 #endif //IFUSI_WIRELESS
 
 
@@ -79,7 +78,7 @@ void trigger_cameras_task(void *pvParameters)
 
 void init_trigger_cameras_task(void)
 {
-    xTaskCreate(trigger_cameras_task, "Camera Trigger Task", 2048, NULL, tskIDLE_PRIORITY+1, &trigger_task_handle);
+    xTaskCreate(trigger_cameras_task, "Camera Trigger Task", 2048, NULL, tskIDLE_PRIORITY+3, &trigger_task_handle);
 }
 
 void init_uart_task(void)
@@ -109,8 +108,11 @@ void broadcastTask(void *pvParameters)
         else if (wireless_state != WIRELESS_STATE_BROADCASTING && wireless_state != WIRELESS_STATE_UNDEFINED)
         {
             ESP_LOGI(TAG_RTOS_TASKS, "Wireless state is not broadcasting. Current state: %d. Suspending broadcast task.", wireless_state);
-            vTaskSuspend(NULL);
             break; // Exit the loop after suspending the task
+        }
+        else if (wireless_state == WIRELESS_STATE_UNDEFINED)
+        {
+            break;
         }
     }
     ESP_LOGI(TAG_RTOS_TASKS, "Deleting broadcastTask");

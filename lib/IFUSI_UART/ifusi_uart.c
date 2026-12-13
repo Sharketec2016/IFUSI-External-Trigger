@@ -142,7 +142,7 @@ static void process_serial_line(const char* dtmp)
 
     if(dtmp == NULL || strlen(dtmp) == 0) {
         #ifdef IFUSI_DEBUG
-        ESP_LOGE(TAG_UART_CMDS, "Received empty command");
+        ESP_LOGE(TAG_UART, "Received empty command");
         #endif
         uart_print_error();
         return;
