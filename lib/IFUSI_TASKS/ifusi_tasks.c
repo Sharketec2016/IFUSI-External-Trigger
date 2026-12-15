@@ -102,7 +102,7 @@ void broadcastTask(void *pvParameters)
     {
         if (wireless_state == WIRELESS_STATE_BROADCASTING)
         {
-            broadcast_station();
+            transmit_broadcast();
             vTaskDelay(pdMS_TO_TICKS(1000));
         }
         else if (wireless_state != WIRELESS_STATE_BROADCASTING && wireless_state != WIRELESS_STATE_UNDEFINED)

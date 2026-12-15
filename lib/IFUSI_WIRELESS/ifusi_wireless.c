@@ -23,7 +23,7 @@ typedef struct {
 
 
 
-volatile wireless_role_t wireless_role = WIRELESS_ROLE_UNEFINED;
+volatile wireless_role_t wireless_role = WIRELESS_ROLE_UNDEFINED;
 static const uint8_t BCAST_MAC_ADDRESS[] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 volatile wireless_state_t wireless_state = WIRELESS_STATE_UNDEFINED;
 
@@ -32,10 +32,13 @@ volatile wireless_state_t wireless_state = WIRELESS_STATE_UNDEFINED;
 static void nvs_init(void);
 static void wifi_init(void);
 static void init_esp_now(void);
-static void add_esp_now_peer(uint8_t* PEER_MAC, uint8_t channel, bool encryption);
+static void add_esp_now_peer(const uint8_t* PEER_MAC, uint8_t channel, bool encryption);
 static void transmit_esp_now_data(const uint8_t *peer_addr, const uint8_t *data, size_t len);
 static void enter_broad_cast_mode(void);
 static void parse_received_msg(const data_packet_t received_data);
+static void on_data_sent(const esp_now_send_info_t *mac_addr, esp_now_send_status_t status);
+static void on_data_recv(const esp_now_recv_info_t *recv_info, const uint8_t *data, int len);
+
 
 void ifusi_wireless_init(void)
 {
@@ -44,7 +47,7 @@ void ifusi_wireless_init(void)
     wifi_init();
     init_esp_now();
 
-    if (wireless_role == WIRELESS_ROLE_UNEFINED) {
+    if (wireless_role == WIRELESS_ROLE_UNDEFINED) {
         ESP_LOGW(wireless_tag, "Wireless role is undefined. Please check the ROLE_SELECT_PIN configuration and restart the device.");
     } else {
         ESP_LOGI(wireless_tag, "Wireless role set to: %s", wireless_role == WIRELESS_ROLE_COMPUTER ? "COMPUTER" : "TRIGGER");
@@ -86,6 +89,14 @@ static void wifi_init(void)
     ESP_ERROR_CHECK(esp_wifi_start());
 }
 
+static void init_esp_now(void)
+{
+    ESP_ERROR_CHECK(esp_now_init());
+    ESP_ERROR_CHECK(esp_now_register_send_cb(on_data_sent));
+    ESP_ERROR_CHECK(esp_now_register_recv_cb(on_data_recv));
+    wireless_role = getWirelessRoleSelectPinLevel() == 0 ? WIRELESS_ROLE_TRIGGER : WIRELESS_ROLE_COMPUTER;
+}
+
 // Callback when data is SENT
 static void on_data_sent(const esp_now_send_info_t *mac_addr, esp_now_send_status_t status) {
     ESP_LOGI(wireless_tag, "Send Status: %s | Destination: " MACSTR, status == ESP_NOW_SEND_SUCCESS ? "Success" : "Fail", MAC2STR(mac_addr->des_addr));
@@ -118,30 +129,14 @@ static void on_data_recv(const esp_now_recv_info_t *recv_info, const uint8_t *da
     } else if (wireless_role == WIRELESS_ROLE_TRIGGER) {
         ESP_LOGI(wireless_tag, "Received data from " MACSTR ": %.*s", MAC2STR(recv_info->src_addr), (int)received_data.size, (const char*)received_data.data);
         
-        //We received some data from someone. Are they already a peer. If not add them
-        //We are never in broadcast mode when the triggering module, so we do NOT need to worry about removing the MAC
-        if (!esp_now_is_peer_exist(recv_info->src_addr))
-        {
-            esp_now_peer_info_t p = {0};
-            memcpy(p.peer_addr, recv_info->src_addr, ESP_NOW_ETH_ALEN);
-            p.ifidx = WIFI_IF_STA;
-            p.channel = 0;
-            p.encrypt = false;
-            esp_now_add_peer(&p);
-        }
+
+        //try to add the new peer. 
+        add_esp_now_peer(recv_info->src_addr, 0, false);
 
         parse_received_msg(received_data);
         //respond
         transmit_esp_now_data(recv_info->src_addr, received_data.data, received_data.size); //send a response with the same data that we just received. 
     }
-}
-
-static void init_esp_now(void)
-{
-    ESP_ERROR_CHECK(esp_now_init());
-    ESP_ERROR_CHECK(esp_now_register_send_cb(on_data_sent));
-    ESP_ERROR_CHECK(esp_now_register_recv_cb(on_data_recv));
-    wireless_role = getWirelessRoleSelectPinLevel() == 0 ? WIRELESS_ROLE_TRIGGER : WIRELESS_ROLE_COMPUTER;
 }
 
 static void parse_received_msg(const data_packet_t received_data)
@@ -154,24 +149,7 @@ static void parse_received_msg(const data_packet_t received_data)
     }
 }
 
-void transmit_trigger(void)
-{
-    uint8_t trigger_msg = TRIGGER_OPCODE;
-
-    esp_now_peer_info_t peer;
-    esp_now_peer_num_t num;
-
-    ESP_ERROR_CHECK(esp_now_get_peer_num(&num));
-    bool from_head = true;
-    while (esp_now_fetch_peer(from_head, &peer) == ESP_OK)
-    {
-        from_head = false;
-        transmit_esp_now_data(peer.peer_addr, &trigger_msg, sizeof(trigger_msg));
-    }
-}
-
-
-void add_esp_now_peer(uint8_t* PEER_MAC, uint8_t channel, bool encryption)
+static void add_esp_now_peer(const uint8_t* PEER_MAC, uint8_t channel, bool encryption)
 {
     if (esp_now_is_peer_exist(PEER_MAC)) {
         ESP_LOGI(wireless_tag, "Peer already exists, skipping add.");
@@ -217,20 +195,52 @@ static void transmit_esp_now_data(const uint8_t *peer_addr, const uint8_t *data,
     }
 }
 
-void enter_broad_cast_mode(void)
+static void enter_broad_cast_mode(void)
 {
-    esp_now_peer_info_t peer_info = {
-        .channel = 0,
-        .encrypt = false,
-        .ifidx = WIFI_IF_STA,
-    };
-    memcpy(peer_info.peer_addr, BCAST_MAC_ADDRESS, sizeof(BCAST_MAC_ADDRESS));
-    ESP_ERROR_CHECK(esp_now_add_peer(&peer_info));
+    add_esp_now_peer(BCAST_MAC_ADDRESS, 0, false);
     wireless_state = WIRELESS_STATE_BROADCASTING;
     ESP_LOGI(wireless_tag, "Entered broadcast mode. Broadcasting to MAC: " MACSTR, MAC2STR(BCAST_MAC_ADDRESS));
 }
 
-void broadcast_station(void)
+void esp_modules_mac(uint8_t* my_mac)
 {
-    transmit_esp_now_data(BCAST_MAC_ADDRESS, (uint8_t[3]){0x00, 0x02, 0x03}, 3);
+    ESP_ERROR_CHECK(esp_read_mac(my_mac, ESP_MAC_WIFI_STA));
+}
+
+uint8_t esp_now_peer_list(uint8_t macList[][6], uint8_t max_peer_count)
+{
+
+    esp_now_peer_info_t peer;
+    bool from_head = true;
+    uint8_t peerCount = 0;
+
+    while ((peerCount < max_peer_count) && (esp_now_fetch_peer(from_head, &peer) == ESP_OK))
+    {
+        from_head = false;
+        memcpy(macList[peerCount], peer.peer_addr, 6);
+        peerCount++;
+    }
+
+    return peerCount;
+} 
+
+void transmit_broadcast(void)
+{
+    transmit_esp_now_data(BCAST_MAC_ADDRESS, (uint8_t[3]){0x00, 0x00, 0x00}, 3);
+}
+
+void transmit_trigger(void)
+{
+    uint8_t trigger_msg = TRIGGER_OPCODE;
+
+    esp_now_peer_info_t peer;
+    esp_now_peer_num_t num;
+
+    ESP_ERROR_CHECK(esp_now_get_peer_num(&num));
+    bool from_head = true;
+    while (esp_now_fetch_peer(from_head, &peer) == ESP_OK)
+    {
+        from_head = false;
+        transmit_esp_now_data(peer.peer_addr, &trigger_msg, sizeof(trigger_msg));
+    }
 }
